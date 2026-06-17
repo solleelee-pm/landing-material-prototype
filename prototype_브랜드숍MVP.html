@@ -1,0 +1,1601 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>랜딩 소재 생성</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', sans-serif; background: #f4f4f5; color: #111; font-size: 14px; }
+
+    .header {
+      background: #fff;
+      border-bottom: 1px solid #e4e4e7;
+      padding: 0 24px;
+      height: 52px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+    .header-logo { font-size: 15px; font-weight: 700; color: #111; }
+    .header-sep { color: #d4d4d8; }
+    .header-title { font-size: 14px; color: #52525b; }
+
+    .step-bar {
+      background: #fff;
+      border-bottom: 1px solid #e4e4e7;
+      padding: 0 24px;
+      display: flex;
+      align-items: center;
+      height: 44px;
+      overflow-x: auto;
+    }
+    .step-item { display: flex; align-items: center; gap: 8px; padding: 0 16px 0 0; flex-shrink: 0; }
+    .step-num { width: 20px; height: 20px; border-radius: 50%; background: #e4e4e7; color: #a1a1aa; font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+    .step-item.active .step-num { background: #111; color: #fff; }
+    .step-item.done .step-num { background: #16a34a; color: #fff; }
+    .step-label { font-size: 12px; color: #a1a1aa; font-weight: 500; }
+    .step-item.active .step-label { color: #111; font-weight: 600; }
+    .step-item.done .step-label { color: #16a34a; }
+    .step-arrow { color: #d4d4d8; font-size: 12px; margin-right: 16px; }
+
+    .layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 340px;
+      gap: 20px;
+      max-width: 1200px;
+      margin: 24px auto;
+      padding: 0 24px;
+      align-items: start;
+    }
+    @media (max-width: 1080px) {
+      .layout { grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; padding: 0 16px; }
+    }
+
+    .card { background: #fff; border: 1px solid #e4e4e7; border-radius: 10px; padding: 24px; margin-bottom: 16px; }
+    .card-title { font-size: 13px; font-weight: 600; color: #52525b; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 20px; display: flex; align-items: center; gap: 6px; }
+    .badge-ai { font-size: 10px; background: #eff6ff; color: #3b82f6; padding: 1px 6px; border-radius: 4px; font-weight: 600; text-transform: none; letter-spacing: 0; }
+
+    .field { margin-bottom: 16px; }
+    .field:last-child { margin-bottom: 0; }
+    .field-label { font-size: 12px; font-weight: 600; color: #3f3f46; margin-bottom: 6px; display: flex; align-items: center; gap: 6px; }
+    .field-desc { font-size: 11px; color: #a1a1aa; margin-top: 4px; }
+    .optional-label { font-size: 11px; color: #a1a1aa; font-weight: 400; margin-left: 4px; }
+
+    input[type="text"], input[type="date"], select, textarea {
+      width: 100%; border: 1px solid #e4e4e7; border-radius: 7px; padding: 9px 12px;
+      font-size: 13px; color: #111; background: #fff; outline: none; transition: border-color 0.15s; font-family: inherit;
+    }
+    input[type="text"]:focus, input[type="date"]:focus, select:focus, textarea:focus { border-color: #111; }
+    input[type="text"]::placeholder { color: #a1a1aa; }
+    input.ai-filled { border-color: #bfdbfe; background: #f0f7ff; }
+    textarea { resize: vertical; min-height: 72px; line-height: 1.5; }
+
+    /* 랜딩 타입 세그먼트 */
+    .segment { display: flex; border: 1px solid #e4e4e7; border-radius: 8px; overflow: hidden; }
+    .segment-btn { flex: 1; padding: 9px 0; background: #fff; border: none; font-size: 13px; color: #71717a; cursor: pointer; transition: all 0.15s; font-family: inherit; font-weight: 500; }
+    .segment-btn:not(:last-child) { border-right: 1px solid #e4e4e7; }
+    .segment-btn.active { background: #111; color: #fff; }
+
+    /* 태그 칩 */
+    .tag-chip-group { display: flex; flex-wrap: wrap; gap: 6px; }
+    .tag-chip { padding: 5px 12px; border: 1px solid #e4e4e7; border-radius: 20px; font-size: 12px; color: #52525b; cursor: pointer; transition: all 0.15s; background: #fff; font-family: inherit; }
+    .tag-chip.active { border-color: #111; background: #111; color: #fff; }
+
+    /* ── 퀵필터 Row ── */
+    .quick-filter-row {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid #f4f4f5;
+      margin-bottom: 12px;
+    }
+    .quick-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 6px 12px;
+      border: 1.5px solid #e4e4e7;
+      border-radius: 20px;
+      font-size: 12px;
+      font-weight: 600;
+      color: #52525b;
+      cursor: pointer;
+      background: #fff;
+      font-family: inherit;
+      transition: all 0.15s;
+      white-space: nowrap;
+    }
+    .quick-chip:hover { border-color: #a1a1aa; color: #111; }
+    .quick-chip.active { border-color: #111; background: #111; color: #fff; }
+    .quick-chip.campaign.active { border-color: #7c3aed; background: #7c3aed; color: #fff; }
+    .quick-chip-icon { font-size: 13px; }
+
+    /* ── 필터바 ── */
+    .filter-bar-wrap {
+      overflow-x: auto;
+      margin: 0 -4px;
+      padding: 0 4px 2px;
+    }
+    .filter-bar-wrap::-webkit-scrollbar { height: 0; }
+    .filter-bar {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      white-space: nowrap;
+    }
+    /* ── 필터 그룹 (미래시점 / 현재시점) ── */
+    .filter-group-label { font-size: 11px; font-weight: 700; color: #71717a; margin-bottom: 8px; display: flex; align-items: center; gap: 6px; }
+    .filter-group-label .dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+    .filter-group.future .filter-group-label .dot { background: #3b82f6; }
+    .filter-group.current .filter-group-label .dot { background: #16a34a; }
+
+    .filter-pill-wrap { position: relative; flex-shrink: 0; }
+    .filter-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 7px 12px;
+      border: 1px solid #e4e4e7;
+      border-radius: 7px;
+      background: #fff;
+      font-size: 13px;
+      color: #52525b;
+      cursor: pointer;
+      font-family: inherit;
+      font-weight: 500;
+      transition: all 0.15s;
+      white-space: nowrap;
+    }
+    .filter-pill:hover { border-color: #a1a1aa; color: #111; }
+    .filter-pill.active { border-color: #111; background: #111; color: #fff; }
+    .filter-pill.has-value { border-color: #111; color: #111; font-weight: 600; }
+    .pill-arrow {
+      display: inline-block;
+      font-size: 16px;
+      line-height: 1;
+      opacity: 0.55;
+      transition: transform 0.2s;
+      transform-origin: center 55%;
+    }
+    .filter-pill.open .pill-arrow { transform: rotate(180deg); }
+    .filter-pill.open .pill-arrow { transform: rotate(180deg); }
+
+    .filter-dropdown {
+      display: none;
+      position: fixed;
+      background: #fff;
+      border: 1px solid #e4e4e7;
+      border-radius: 10px;
+      padding: 12px;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.1);
+      z-index: 500;
+      min-width: 180px;
+    }
+    .filter-dropdown.open { display: block; }
+    .dropdown-title { font-size: 11px; font-weight: 600; color: #a1a1aa; margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.05em; }
+    .dropdown-options { display: flex; flex-wrap: wrap; gap: 5px; }
+    .dropdown-opt {
+      padding: 5px 10px;
+      border: 1px solid #e4e4e7;
+      border-radius: 5px;
+      font-size: 12px;
+      color: #52525b;
+      cursor: pointer;
+      background: #fff;
+      font-family: inherit;
+      transition: all 0.1s;
+    }
+    .dropdown-opt:hover { border-color: #111; color: #111; }
+    .dropdown-opt.active { border-color: #111; background: #111; color: #fff; }
+    .dropdown-price { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
+    .dropdown-price input { width: 80px; padding: 6px 8px; font-size: 12px; }
+    .dropdown-price span { font-size: 12px; color: #a1a1aa; }
+
+    /* URL 미리보기 */
+    .url-preview { background: #f4f4f5; border-radius: 7px; padding: 10px 12px; font-size: 12px; color: #52525b; word-break: break-all; line-height: 1.6; min-height: 40px; display: flex; align-items: center; gap: 8px; }
+    .url-preview .url-text { flex: 1; font-family: 'SF Mono', 'Fira Code', monospace; }
+    .field-desc code { background: #eff6ff; color: #1d4ed8; padding: 1px 5px; border-radius: 3px; font-family: 'SF Mono', monospace; font-size: 11px; }
+    .url-copy { background: none; border: none; cursor: pointer; color: #a1a1aa; font-size: 16px; flex-shrink: 0; padding: 2px; }
+    .url-copy:hover { color: #111; }
+
+    /* AI 생성 패널 */
+    .ai-gen-panel { border: 1.5px solid #bfdbfe; border-radius: 10px; background: #f0f7ff; padding: 16px; margin-bottom: 16px; }
+    .ai-gen-header { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+    .ai-gen-icon { font-size: 18px; }
+    .ai-gen-title { font-size: 13px; font-weight: 700; color: #1d4ed8; }
+    .ai-gen-desc { font-size: 12px; color: #3b82f6; line-height: 1.5; margin-bottom: 12px; }
+    .btn-ai-gen { width: 100%; padding: 11px; background: #1d4ed8; color: #fff; border: none; border-radius: 8px; font-size: 13px; font-weight: 700; cursor: pointer; font-family: inherit; transition: background 0.15s; display: flex; align-items: center; justify-content: center; gap: 6px; }
+    .btn-ai-gen:hover:not(:disabled) { background: #1e40af; }
+    .btn-ai-gen:disabled { background: #d4d4d8; cursor: not-allowed; }
+    .ai-loading { display: none; align-items: center; justify-content: center; gap: 8px; padding: 12px; font-size: 12px; color: #3b82f6; }
+    .ai-loading.show { display: flex; }
+    .spinner { width: 16px; height: 16px; border: 2px solid #bfdbfe; border-top-color: #3b82f6; border-radius: 50%; animation: spin 0.7s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .ai-result { display: none; }
+    .ai-result.show { display: block; }
+    .ai-result-label { font-size: 11px; color: #3b82f6; font-weight: 600; margin-bottom: 8px; display: flex; align-items: center; gap: 4px; }
+    .btn-ai-regen { background: none; border: 1px solid #bfdbfe; border-radius: 6px; padding: 3px 8px; font-size: 11px; color: #3b82f6; cursor: pointer; font-family: inherit; margin-left: auto; }
+    .btn-ai-regen:hover { background: #dbeafe; }
+
+    /* 이미지 업로드 */
+    .upload-tabs { display: flex; gap: 0; margin-bottom: 14px; border-bottom: 1px solid #e4e4e7; }
+    .upload-tab { padding: 8px 14px; font-size: 13px; color: #a1a1aa; cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; font-weight: 500; }
+    .upload-tab.active { color: #111; border-bottom-color: #111; }
+    .upload-zone { border: 1.5px dashed #d4d4d8; border-radius: 8px; padding: 28px 16px; text-align: center; cursor: pointer; transition: all 0.15s; background: #fafafa; }
+    .upload-zone:hover { border-color: #111; background: #f4f4f5; }
+    .upload-icon { font-size: 24px; margin-bottom: 8px; }
+    .upload-text { font-size: 13px; color: #71717a; line-height: 1.5; }
+    .upload-text strong { color: #111; }
+    .upload-hint { font-size: 11px; color: #a1a1aa; margin-top: 4px; }
+
+    .crop-area { position: relative; background: #000; border-radius: 8px; overflow: hidden; margin-bottom: 10px; }
+    .crop-img { width: 100%; display: block; opacity: 0.5; }
+    .crop-overlay { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); border: 2px solid #fff; box-shadow: 0 0 0 9999px rgba(0,0,0,0.5); pointer-events: none; transition: all 0.3s; }
+    .crop-ratio-bar { display: flex; gap: 6px; margin-bottom: 10px; }
+    .crop-ratio-btn { flex: 1; padding: 7px 0; border: 1px solid #e4e4e7; border-radius: 7px; background: #fff; font-size: 12px; font-weight: 600; color: #52525b; cursor: pointer; font-family: inherit; transition: all 0.15s; }
+    .crop-ratio-btn.active { border-color: #111; background: #111; color: #fff; }
+    .crop-result-row { display: flex; gap: 8px; margin-top: 8px; }
+    .crop-result-item { flex: 1; text-align: center; }
+    .crop-result-thumb { width: 100%; border-radius: 6px; overflow: hidden; border: 1px solid #e4e4e7; background: #f4f4f5; }
+    .crop-result-canvas { width: 100%; display: block; }
+    .crop-result-label { font-size: 11px; color: #71717a; margin-top: 4px; }
+    .btn-reupload { width: 100%; padding: 8px; border: 1px solid #e4e4e7; border-radius: 7px; background: #fff; font-size: 12px; color: #52525b; cursor: pointer; font-family: inherit; margin-top: 10px; }
+    .btn-reupload:hover { border-color: #111; color: #111; }
+
+    .thumbnail-grid { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; }
+    .thumbnail-grid::-webkit-scrollbar { height: 6px; }
+    .thumbnail-grid::-webkit-scrollbar-thumb { background: #e4e4e7; border-radius: 3px; }
+    .thumb-item { flex: 0 0 72px; width: 72px; aspect-ratio: 3/4; background: #f4f4f5; border-radius: 6px; overflow: hidden; cursor: pointer; border: 2px solid transparent; transition: border-color 0.15s; position: relative; }
+    .thumb-item.selected { border-color: #111; }
+    .thumb-item img { width: 100%; height: 100%; object-fit: cover; }
+    .thumb-check { position: absolute; top: 3px; right: 3px; width: 16px; height: 16px; background: #111; border-radius: 50%; display: none; align-items: center; justify-content: center; color: #fff; font-size: 9px; }
+    .thumb-item.selected .thumb-check { display: flex; }
+
+    .date-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .section-sep { height: 1px; background: #f4f4f5; margin: 4px 0 16px; }
+
+    /* 오른쪽 미리보기 */
+    .preview-panel { position: relative; }
+    .preview-card { background: #fff; border: 1px solid #e4e4e7; border-radius: 10px; overflow: hidden; }
+    .preview-header { padding: 14px 16px; border-bottom: 1px solid #e4e4e7; font-size: 12px; font-weight: 600; color: #52525b; text-transform: uppercase; letter-spacing: 0.05em; }
+    .preview-sublabel { font-size: 11px; color: #a1a1aa; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 8px; }
+    .phone-frame { margin: 8px auto 16px; width: 120px; background: #fff; border-radius: 12px; border: 1px solid #e4e4e7; overflow: hidden; }
+
+    /* 가로형 배너 미리보기 */
+    .horiz-banner-wrap { padding: 4px 16px 16px; border-top: 1px solid #f4f4f5; }
+    .horiz-banner {
+      width: 100%; height: 80px;
+      background: #fff; border: 1px solid #e4e4e7; border-radius: 8px;
+      overflow: hidden; display: flex; align-items: center;
+    }
+    .horiz-banner-text { flex: 1; padding: 0 14px; min-width: 0; }
+    .horiz-banner-title-preview { font-size: 12px; font-weight: 700; color: #111; line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .horiz-banner-sub-preview { font-size: 11px; color: #71717a; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .horiz-banner-img-area {
+      width: 120px; height: 80px; flex-shrink: 0;
+      background: #f0f0f0; overflow: hidden;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 20px; color: #d4d4d8;
+    }
+    .horiz-banner-img-area img { width: 100%; height: 100%; object-fit: cover; object-position: center top; }
+    .banner-img-area { width: 100%; aspect-ratio: 5/6; background: #f0f0f0; overflow: hidden; position: relative; }
+    .empty-preview { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; color: #d4d4d8; font-size: 12px; gap: 6px; }
+    .empty-preview-icon { font-size: 24px; }
+    .banner-text-area { background: #fff; padding: 12px 10px 14px; text-align: center; border-top: 1px solid #f0f0f0; display: none; }
+    .banner-text-area.show { display: block; }
+    .banner-title-preview { font-size: 13px; font-weight: 700; color: #111; line-height: 1.45; word-break: keep-all; }
+    .banner-sub-preview { font-size: 11px; color: #71717a; margin-top: 4px; line-height: 1.4; }
+    .banner-cta { display: inline-block; margin-top: 10px; padding: 5px 10px; border: 1px solid #111; border-radius: 3px; font-size: 10px; color: #111; background: #fff; font-family: inherit; cursor: default; white-space: nowrap; }
+
+    .review-area { padding: 12px 16px; background: #f0fdf4; border-top: 1px solid #bbf7d0; display: none; }
+    .review-area.show { display: block; }
+    .review-check { display: flex; align-items: center; gap: 8px; font-size: 12px; color: #15803d; font-weight: 600; margin-bottom: 8px; }
+
+    .submit-area { padding: 16px; border-top: 1px solid #e4e4e7; }
+    .btn-submit { width: 100%; padding: 12px; background: #111; color: #fff; border: none; border-radius: 8px; font-size: 14px; font-weight: 600; cursor: pointer; font-family: inherit; transition: background 0.15s; }
+    .btn-submit:hover { background: #333; }
+    .btn-submit:disabled { background: #d4d4d8; cursor: not-allowed; }
+    .submit-note { font-size: 11px; color: #a1a1aa; text-align: center; margin-top: 8px; }
+    .submit-btn-row { display: flex; gap: 8px; }
+    .btn-save { flex: 0 0 auto; padding: 12px 18px; background: #fff; color: #111; border: 1px solid #e4e4e7; border-radius: 8px; font-size: 14px; font-weight: 600; cursor: pointer; font-family: inherit; transition: all 0.15s; }
+    .btn-save:hover:not(:disabled) { border-color: #111; }
+    .btn-save:disabled { color: #a1a1aa; cursor: not-allowed; }
+    .btn-publish { flex: 1; width: auto; }
+    .btn-publish.danger { background: #dc2626; }
+    .btn-publish.danger:hover { background: #b91c1c; }
+
+    .toast { position: fixed; bottom: 32px; left: 50%; transform: translateX(-50%) translateY(20px); background: #111; color: #fff; padding: 12px 20px; border-radius: 8px; font-size: 13px; opacity: 0; transition: all 0.3s; z-index: 9999; white-space: nowrap; }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    .input-with-btn { display: flex; gap: 6px; }
+    .input-with-btn input { flex: 1; }
+    .btn-search { padding: 9px 14px; background: #111; color: #fff; border: none; border-radius: 7px; font-size: 13px; cursor: pointer; font-family: inherit; white-space: nowrap; }
+
+    .btn-search-filter {
+      width: 100%; margin-top: 14px; padding: 12px;
+      background: #111; color: #fff; border: none; border-radius: 8px;
+      font-size: 13px; font-weight: 600; cursor: pointer; font-family: inherit;
+      transition: background 0.15s;
+    }
+    .btn-search-filter:hover:not(:disabled) { background: #333; }
+    .btn-search-filter:disabled { background: #d4d4d8; cursor: not-allowed; }
+
+    .thumb-empty {
+      flex: 1 1 100%;
+      padding: 24px 16px;
+      text-align: center;
+      color: #a1a1aa;
+      font-size: 12px;
+      line-height: 1.6;
+      background: #f9f9fb;
+      border-radius: 6px;
+    }
+
+    /* ── 우측 상품 그리드 미리보기 (3:5 비율, 내부 스크롤) ── */
+    .product-grid-card {
+      background: #fff; border: 1px solid #e4e4e7; border-radius: 10px;
+      margin-bottom: 16px; overflow: hidden;
+      width: 100%;
+      aspect-ratio: 3 / 5;
+      display: flex; flex-direction: column;
+    }
+    .product-grid-header { flex-shrink: 0; padding: 12px 14px 10px; border-bottom: 1px solid #f4f4f5; }
+    .product-grid-title { font-size: 12px; font-weight: 600; color: #52525b; text-transform: uppercase; letter-spacing: 0.05em; }
+    .product-grid-meta { font-size: 11px; color: #a1a1aa; margin-top: 4px; }
+    .product-grid {
+      flex: 1; min-height: 0;
+      overflow-y: auto;
+      display: grid; grid-template-columns: repeat(3, 1fr);
+      gap: 8px; padding: 10px;
+      align-content: start;
+    }
+    .product-grid::-webkit-scrollbar { width: 5px; }
+    .product-grid::-webkit-scrollbar-thumb { background: #e4e4e7; border-radius: 3px; }
+    .product-item { display: flex; flex-direction: column; }
+    .product-thumb { aspect-ratio: 3/4; background: #f4f4f5; border-radius: 4px; overflow: hidden; }
+    .product-thumb img { width: 100%; height: 100%; object-fit: cover; }
+    .product-name { font-size: 10px; color: #52525b; margin-top: 4px; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+    .product-price-row { display: flex; align-items: baseline; gap: 4px; margin-top: 2px; flex-wrap: wrap; }
+    .product-discount { font-size: 10px; font-weight: 700; color: #ef4444; }
+    .product-price { font-size: 10px; font-weight: 700; color: #111; }
+    .product-grid-empty { padding: 40px 16px; text-align: center; color: #a1a1aa; font-size: 12px; line-height: 1.6; grid-column: 1 / -1; }
+  </style>
+</head>
+<body>
+
+<header class="header">
+  <span class="header-logo">Bizest</span>
+  <span class="header-sep">›</span>
+  <a class="header-title" href="prototype_리스트뷰.html" style="color:#52525b;text-decoration:none;">랜딩 소재 생성</a>
+  <span class="header-sep">›</span>
+  <span class="header-title" style="color:#111;font-weight:600;">소재 생성</span>
+</header>
+
+<div class="layout">
+  <div class="form-col">
+
+    <!-- ① 랜딩 URL 설정 -->
+    <div class="card">
+      <div class="card-title">① 랜딩 URL 설정</div>
+
+      <!-- 전시기간 -->
+      <div class="field">
+        <label class="field-label">전시기간 <span style="color:#ef4444;">*</span></label>
+        <div class="date-row">
+          <input type="datetime-local" id="startDate" step="60" onchange="updateAll()">
+          <input type="datetime-local" id="endDate" step="60" onchange="updateAll()">
+        </div>
+        <div class="field-desc" style="margin-top:6px;">분 단위까지 입력 (시작일시 ≤ 종료일시)</div>
+      </div>
+
+      <!-- 브랜드 ID -->
+      <div class="field">
+        <label class="field-label">브랜드 ID <span style="color:#ef4444;">*</span></label>
+        <input type="text" id="brandInput" placeholder="브랜드명 검색 (예: 무신사 스탠다드)" oninput="onBrandInput()">
+      </div>
+
+      <!-- 브랜드숍: 태그 (브랜드 입력 후 표시) -->
+      <div class="field" id="tagField" style="display:none;">
+        <label class="field-label">태그</label>
+        <div class="field-desc" style="margin-bottom:8px;">브랜드 기준정보 기반 활성 태그</div>
+        <div class="tag-chip-group" id="tagChips"></div>
+      </div>
+
+      <!-- 필터 영역 (브랜드 ID 인식 후 표시) -->
+      <div id="filterSection" style="display:none;">
+
+      <!-- 구분선 -->
+      <div class="section-sep"></div>
+
+      <!-- 캠페인 태그 -->
+      <div class="field">
+        <label class="field-label">캠페인 태그</label>
+        <div class="field-desc" style="margin-bottom:8px;">30일 이내 시작 예정인 캠페인</div>
+        <div class="quick-filter-row" style="border-bottom:none; padding-bottom:0; margin-bottom:0;">
+          <button class="quick-chip campaign" id="qc-tshirts" onclick="toggleCampaign('2026tshirtsfestival', this)">
+            <span class="quick-chip-icon">✦</span> 티셔츠페스티벌
+          </button>
+          <button class="quick-chip campaign" id="qc-travel" onclick="toggleCampaign('2026travelweek', this)">
+            <span class="quick-chip-icon">✦</span> 여행잡화위크
+          </button>
+          <button class="quick-chip campaign" id="qc-beauty" onclick="toggleCampaign('onlymubeauty', this)">
+            <span class="quick-chip-icon">✦</span> 오직무신사뷰티
+          </button>
+        </div>
+      </div>
+
+      <div class="section-sep"></div>
+
+      <!-- 필터 -->
+      <div class="field">
+        <label class="field-label">필터</label>
+        <!-- 그룹 1: 미래시점 (전시 시점 기준 활성) -->
+        <div class="filter-group future">
+          <div class="filter-group-label"><span class="dot"></span>세일/쿠폰</div>
+          <div class="filter-bar-wrap">
+            <div class="filter-bar">
+
+              <button class="filter-pill" id="qf-sale" onclick="toggleQuickFilter('isSale', this)">🔥 세일</button>
+
+              <div class="filter-pill-wrap">
+                <button class="filter-pill" onclick="toggleDropdown('dd-timesale', this)">⏰ 타임세일 <span class="pill-arrow">▾</span></button>
+                <div class="filter-dropdown" id="dd-timesale">
+                  <div class="dropdown-title">타임세일 유형</div>
+                  <div class="dropdown-options">
+                    <button class="dropdown-opt" onclick="setTimeSaleType('signature',this)">시그니처특가</button>
+                    <button class="dropdown-opt" onclick="setTimeSaleType('weekly',this)">위클리특가</button>
+                    <button class="dropdown-opt" onclick="setTimeSaleType('limitedstock',this)">한정수량</button>
+                    <button class="dropdown-opt" onclick="setTimeSaleType('daily',this)">하루특가</button>
+                    <button class="dropdown-opt" onclick="setTimeSaleType('fixedprice',this)">균일가</button>
+                    <button class="dropdown-opt" onclick="setTimeSaleType('period',this)">기간특가</button>
+                  </div>
+                </div>
+              </div>
+
+              <button class="filter-pill" id="qf-coupon" onclick="toggleQuickFilter('isCoupon', this)">🎟 쿠폰</button>
+
+              <div class="filter-pill-wrap">
+                <button class="filter-pill" onclick="toggleDropdown('dd-price', this)">가격 <span class="pill-arrow">▾</span></button>
+                <div class="filter-dropdown" id="dd-price">
+                  <div class="dropdown-title">가격 범위</div>
+                  <div class="dropdown-price">
+                    <input type="text" id="minPriceInput" placeholder="최소" style="width:80px;" oninput="updateAll()">
+                    <span>~</span>
+                    <input type="text" id="maxPriceInput" placeholder="최대" style="width:80px;" oninput="updateAll()">
+                    <span style="font-size:12px;color:#52525b;">원</span>
+                  </div>
+                  <div class="dropdown-options" style="margin-top:8px;">
+                    <button class="dropdown-opt" onclick="setPrice(0,30000,this)">~3만</button>
+                    <button class="dropdown-opt" onclick="setPrice(30000,50000,this)">3~5만</button>
+                    <button class="dropdown-opt" onclick="setPrice(50000,100000,this)">5~10만</button>
+                    <button class="dropdown-opt" onclick="setPrice(100000,0,this)">10만~</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="filter-pill-wrap">
+                <button class="filter-pill" onclick="toggleDropdown('dd-discount', this)">할인율 <span class="pill-arrow">▾</span></button>
+                <div class="filter-dropdown" id="dd-discount">
+                  <div class="dropdown-title">할인율</div>
+                  <div class="dropdown-options">
+                    <button class="dropdown-opt" onclick="setDiscountRate('under_30',this)">~30%</button>
+                    <button class="dropdown-opt" onclick="setDiscountRate('over_30_under_50',this)">30~50%</button>
+                    <button class="dropdown-opt" onclick="setDiscountRate('over_50_under_70',this)">50~70%</button>
+                    <button class="dropdown-opt" onclick="setDiscountRate('over_70',this)">70%~</button>
+                  </div>
+                </div>
+              </div>
+
+            </div>
+          </div>
+        </div>
+
+        <!-- 그룹 2: 현재시점 (상품 속성) -->
+        <div class="filter-group current" style="margin-top:14px;">
+          <div class="filter-group-label"><span class="dot"></span>상품 속성</div>
+          <div class="filter-bar-wrap">
+            <div class="filter-bar">
+
+              <button class="filter-pill" id="qf-special" onclick="toggleQuickFilter('isSpecial', this)">⚡ 스페셜</button>
+              <button class="filter-pill" id="qf-delivery" onclick="toggleQuickFilter('isPlusDelivery', this)">🚚 무배당발</button>
+              <button class="filter-pill" id="qf-exclusive" onclick="toggleQuickFilter('isExclusive', this)">🏷 무신사단독</button>
+              <button class="filter-pill" id="qf-lowestprice" onclick="toggleQuickFilter('isLowestPrice', this)">💰 최저가</button>
+
+              <div class="filter-pill-wrap" id="pillCategoryWrap">
+                <button class="filter-pill" onclick="toggleDropdown('dd-brand-cat', this)">카테고리 <span class="pill-arrow">▾</span></button>
+                <div class="filter-dropdown" id="dd-brand-cat">
+                  <div class="dropdown-title">카테고리</div>
+                  <div class="dropdown-options">
+                    <button class="dropdown-opt" onclick="setCategoryCode('001',this)">상의 전체</button>
+                    <button class="dropdown-opt" onclick="setCategoryCode('104015',this)">반팔 티셔츠</button>
+                    <button class="dropdown-opt" onclick="setCategoryCode('104016',this)">긴팔 티셔츠</button>
+                    <button class="dropdown-opt" onclick="setCategoryCode('104017',this)">맨투맨/스웨트</button>
+                    <button class="dropdown-opt" onclick="setCategoryCode('104018',this)">후드/후드집업</button>
+                    <button class="dropdown-opt" onclick="setCategoryCode('003',this)">하의 전체</button>
+                    <button class="dropdown-opt" onclick="setCategoryCode('104019',this)">데님 팬츠</button>
+                    <button class="dropdown-opt" onclick="setCategoryCode('104020',this)">슬랙스</button>
+                    <button class="dropdown-opt" onclick="setCategoryCode('002',this)">아우터 전체</button>
+                    <button class="dropdown-opt" onclick="setCategoryCode('104001',this)">바람막이/집업</button>
+                    <button class="dropdown-opt" onclick="setCategoryCode('004',this)">신발</button>
+                    <button class="dropdown-opt" onclick="setCategoryCode('005',this)">가방</button>
+                    <button class="dropdown-opt" onclick="setCategoryCode('006',this)">액세서리</button>
+                  </div>
+                </div>
+              </div>
+
+            </div>
+          </div>
+        </div>
+      </div>
+
+      </div>
+      <!-- /filterSection -->
+
+      <!-- 정렬 (필터와 별개 그룹) -->
+      <div id="sortField" style="display:none;">
+        <div class="section-sep"></div>
+        <div class="field" style="margin-top:12px;">
+          <label class="field-label">정렬</label>
+          <div class="field-desc" id="sortDesc" style="margin-bottom:8px;">결과 상품의 노출 순서만 변경 (집합 변동 없음)</div>
+          <div class="tag-chip-group" id="sortChips">
+            <button class="tag-chip active" id="sort-popular" onclick="selectSort('POPULAR', this)">추천순</button>
+            <button class="tag-chip" id="sort-new" onclick="selectSort('NEW', this)">신상품순</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- URL 미리보기 -->
+      <div class="field" style="margin-top:16px;">
+        <label class="field-label">랜딩 URL 미리보기</label>
+        <div class="url-preview">
+          <span class="url-text" id="urlPreview" style="color:#a1a1aa;">설정을 완료하면 URL이 자동 생성됩니다</span>
+          <button class="url-copy" onclick="copyUrl()" title="복사">⎘</button>
+        </div>
+      </div>
+
+      <!-- 필터 조회 버튼 -->
+      <button class="btn-search-filter" id="searchFilterBtn" onclick="searchFilter()" disabled>
+        조회
+      </button>
+    </div>
+
+    <!-- ② AI 소재 생성 -->
+    <div class="card">
+      <div class="card-title">② AI 소재 생성</div>
+
+      <!-- 1) 배너 이미지 선택 -->
+      <div class="field">
+        <label class="field-label">배너 이미지 <span style="color:#ef4444;">*</span></label>
+        <div class="field-desc" style="margin-bottom:10px;">랜딩페이지 상품 이미지 8개 중 1개를 선택하거나 직접 업로드하세요</div>
+
+        <div class="upload-tabs">
+          <div class="upload-tab active" id="tab-product" onclick="setAssetTab('product',this)">상품 이미지</div>
+          <div class="upload-tab" id="tab-upload" onclick="setAssetTab('upload',this)">직접 업로드</div>
+        </div>
+
+        <!-- 상품 이미지 8개 (필터 조회 후 표시) -->
+        <div id="productImagesZone">
+          <div class="thumbnail-grid" id="thumbGrid">
+            <div class="thumb-empty">①번에서 필터를 설정하고<br><strong>필터 조회</strong> 버튼을 누르면<br>해당 랜딩페이지의 상품 이미지가 표시됩니다</div>
+          </div>
+        </div>
+
+        <!-- 직접 업로드 -->
+        <div id="uploadZone" style="display:none;">
+          <input type="file" id="fileInput" accept="image/*" style="display:none;" onchange="handleFileUpload(event)">
+          <div class="upload-zone" id="uploadDropZone" onclick="document.getElementById('fileInput').click()"
+            ondragover="event.preventDefault();this.style.borderColor='#111';"
+            ondragleave="this.style.borderColor='';"
+            ondrop="handleDrop(event)">
+            <div class="upload-icon">↑</div>
+            <div class="upload-text"><strong>클릭하여 이미지 업로드</strong><br>또는 파일을 드래그하세요</div>
+          </div>
+          <div id="uploadPreview" style="display:none; text-align:center;">
+            <img id="uploadedImgPreview" style="max-width:100%; max-height:180px; border-radius:6px; border:1px solid #e4e4e7;">
+            <button class="btn-reupload" onclick="resetUpload()">다른 이미지 업로드</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="section-sep"></div>
+
+      <!-- 2) 카피 생성 키워드 -->
+      <div class="field">
+        <label class="field-label">카피 키워드 <span class="optional-label">선택</span></label>
+        <div class="field-desc" style="margin-bottom:8px;">선택한 태그·필터가 자동 입력됩니다. 강조하고 싶은 포인트나 시즌 정보를 자유롭게 추가/수정하세요</div>
+        <textarea id="copyKeywordInput" placeholder="예: 26SS 신상 컬렉션, 최대 50% 할인, 봄 데일리룩 추천" rows="2" oninput="markKeywordManualEdit()"></textarea>
+      </div>
+
+      <!-- 3) AI 소재 생성 버튼 -->
+      <button class="btn-ai-gen" id="aiGenBtn" onclick="runAiGen()" disabled>✦ AI 소재 생성하기</button>
+      <div class="ai-loading" id="aiLoading">
+        <div class="spinner"></div>
+        <span id="aiLoadingText">카피 생성 중...</span>
+      </div>
+
+
+      <div class="section-sep" style="margin-top:16px;"></div>
+
+      <div class="card-title" style="margin-top:4px;">③ MD 검토 · 확정</div>
+      <div class="field">
+        <label class="field-label" id="titleLabel">타이틀 <span style="color:#ef4444;">*</span></label>
+        <input type="text" id="titleInput" placeholder="예: 무신사 스탠다드 봄 컬렉션" maxlength="18" oninput="updatePreview();markManualEdit('title')">
+        <div class="field-desc" id="titleCount">0 / 18자</div>
+      </div>
+      <div class="field">
+        <label class="field-label" id="subLabel">서브타이틀 <span style="color:#ef4444;">*</span></label>
+        <input type="text" id="subInput" placeholder="예: 재입고" maxlength="24" oninput="updatePreview();markManualEdit('sub')">
+        <div class="field-desc" id="subCount">0 / 16자</div>
+        <div class="field-desc token-hint" id="subTokenHint" style="display:none; color:#1d4ed8; margin-top:6px;">
+          💡 <code>{{disc}}</code>는 배너 노출 시점의 실제 최대 할인율로 자동 치환됩니다
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- 오른쪽: 미리보기 -->
+  <div class="preview-panel">
+    <!-- 랜딩페이지 상품 미리보기 (3-grid) -->
+    <div class="product-grid-card">
+      <div class="product-grid-header">
+        <div class="product-grid-title">랜딩페이지 미리보기</div>
+        <div class="product-grid-meta" id="productGridMeta">브랜드와 필터 설정 시 노출 상품이 표시됩니다</div>
+      </div>
+      <div class="product-grid" id="productGrid">
+        <div class="product-grid-empty">브랜드를 입력하면<br>해당 랜딩페이지의 상품이<br>표시됩니다</div>
+      </div>
+    </div>
+
+    <div class="preview-card">
+      <div class="preview-header">배너 미리보기</div>
+      <div style="padding:12px 16px 0;">
+        <div class="preview-sublabel">세로형 (5:6)</div>
+        <div class="phone-frame">
+          <div class="banner-img-area" id="bannerPreview">
+            <div class="empty-preview" id="emptyPreview">
+              <div class="empty-preview-icon">🖼</div>
+              <span>AI 소재 생성 후<br>미리보기가 표시됩니다</span>
+            </div>
+          </div>
+          <div class="banner-text-area" id="bannerTextArea">
+            <div class="banner-title-preview" id="previewTitle"></div>
+            <div class="banner-sub-preview" id="previewSub"></div>
+            <div class="banner-cta">자세히 보기</div>
+          </div>
+        </div>
+      </div>
+      <!-- 가로형 배너 미리보기 -->
+      <div class="horiz-banner-wrap">
+        <div class="preview-sublabel">가로형 (3:2)</div>
+        <div class="horiz-banner">
+          <div class="horiz-banner-text">
+            <div class="horiz-banner-title-preview" id="horizPreviewTitle" style="color:#d4d4d8;">타이틀</div>
+            <div class="horiz-banner-sub-preview" id="horizPreviewSub" style="color:#d4d4d8;">서브타이틀</div>
+          </div>
+          <div class="horiz-banner-img-area" id="horizImgArea">🖼</div>
+        </div>
+      </div>
+
+      <div class="submit-area">
+        <div class="submit-btn-row">
+          <button class="btn-save" id="saveBtn" onclick="saveDraft()">저장</button>
+          <button class="btn-submit btn-publish" id="publishBtn" onclick="publish()" disabled>발행</button>
+        </div>
+        <div class="submit-note" id="submitNote">랜딩 URL · 배너 이미지 · 타이틀 · 서브타이틀 · 전시 기간을 입력하면 발행할 수 있어요</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+  // ── 상태 ──
+  const state = {
+    brandId: '',
+    campaignId: '',
+    filters: {},   // key: paramName, value: paramValue
+    tag: '',
+    timeSaleType: '', // 타임세일 하위유형 단일 선택: signature | weekly | limitedstock | daily | fixedprice | period (선택 시 isTimeSale=true 동반)
+    discountRate: '', // 할인율 단일 선택: under_30 | over_30_under_50 | over_50_under_70 | over_70
+    sortCode: 'POPULAR', // 정렬 라디오: POPULAR(default) | NEW
+    title: '', sub: '',
+    imageLoaded: false,
+    selectedThumb: null,
+    selectedImageSrc: '',
+    aiGenerated: false,
+  };
+
+  // 편집 컨텍스트 (리스트에서 진입 시 URL로 전달) · 발행 여부
+  let editId = null, editStatus = null, isPublished = false;
+
+  // ── 브랜드 매핑 ──
+  const brandMap = {
+    '무신사 스탠다드': 'musinsastandard', '무신사스탠다드': 'musinsastandard',
+    '나이키': 'nike', '아디다스': 'adidas', '뉴발란스': 'newbalance',
+    '커버낫': 'covernat', '라코스테': 'lacoste', '아더에러': 'adererror',
+    '마르디메크르디': 'mardimercredi', '노스페이스': 'thenorthface',
+    'MLB': 'mlb', 'mlb': 'mlb',
+  };
+  function getBrandId(input) {
+    const t = input.trim();
+    return brandMap[t] || t.toLowerCase().replace(/\s+/g, '');
+  }
+
+  // ── 태그 Mock 데이터 ──
+  const brandTags = {
+    'musinsastandard': ['바람막이', '봄신상', '26SS', '오버핏', '데님'],
+    'nike': ['런닝', '에어맥스', '조던', '트레이닝'],
+    'adidas': ['아디클럽', '삼바', '슈퍼스타'],
+  };
+
+  // ── 브랜드 입력 → 태그 조회 + 필터 표시 ──
+  function onBrandInput() {
+    const raw = document.getElementById('brandInput').value.trim();
+    const id = getBrandId(raw);
+    state.brandId = id;
+
+    // 브랜드 인식 여부 (Mock: brandMap 등록 브랜드 또는 brandTags 보유 브랜드)
+    // 실제로는 브랜드 기준정보 API 매칭으로 대체
+    const recognized = !!raw && (!!brandMap[raw] || !!brandTags[id]);
+
+    // 필터 영역: 브랜드가 인식돼야 해당 브랜드의 상품 속성으로 필터링 가능
+    document.getElementById('filterSection').style.display = recognized ? '' : 'none';
+
+    // 정렬 그룹: 필터와 별개로 브랜드 인식 시 함께 노출
+    document.getElementById('sortField').style.display = recognized ? '' : 'none';
+
+    // 태그: 해당 브랜드의 등록된 태그가 있을 때만 표시
+    const tags = brandTags[id];
+    const tagField = document.getElementById('tagField');
+    const tagChips = document.getElementById('tagChips');
+    if (recognized && tags && tags.length > 0) {
+      tagField.style.display = '';
+      tagChips.innerHTML = tags.map(t =>
+        `<button class="tag-chip" onclick="selectTag('${t}', this)">${t}</button>`
+      ).join('');
+      state.tag = '';
+    } else {
+      tagField.style.display = 'none';
+      state.tag = '';
+    }
+    updateAll();
+  }
+
+  function selectTag(tag, btn) {
+    const already = btn.classList.contains('active');
+    document.querySelectorAll('#tagChips .tag-chip').forEach(c => c.classList.remove('active'));
+    if (!already) { btn.classList.add('active'); state.tag = tag; }
+    else { state.tag = ''; }
+    updateAll();
+  }
+
+  // ── 할인율 (단일 선택) ──
+  function setDiscountRate(code, btn) {
+    const dd = document.getElementById('dd-discount');
+    const already = btn.classList.contains('active');
+    dd.querySelectorAll('.dropdown-opt').forEach(o => o.classList.remove('active'));
+    const pill = dd.closest('.filter-pill-wrap').querySelector('.filter-pill');
+    if (!already) {
+      btn.classList.add('active');
+      state.discountRate = code;
+      pill.classList.add('has-value');
+      pill.childNodes[0].textContent = btn.textContent + ' ';
+    } else {
+      state.discountRate = '';
+      pill.classList.remove('has-value');
+      pill.childNodes[0].textContent = '할인율 ';
+    }
+    updateAll();
+  }
+
+  // ── 타임세일 하위유형 (단일 선택, 선택 시 isTimeSale=true 동반) ──
+  function setTimeSaleType(code, btn) {
+    const dd = document.getElementById('dd-timesale');
+    const already = btn.classList.contains('active');
+    dd.querySelectorAll('.dropdown-opt').forEach(o => o.classList.remove('active'));
+    const pill = dd.closest('.filter-pill-wrap').querySelector('.filter-pill');
+    if (!already) {
+      btn.classList.add('active');
+      state.timeSaleType = code;
+      state.filters['isTimeSale'] = 'true';
+      pill.classList.add('has-value');
+      pill.childNodes[0].textContent = '⏰ ' + btn.textContent + ' ';
+    } else {
+      state.timeSaleType = '';
+      delete state.filters['isTimeSale'];
+      pill.classList.remove('has-value');
+      pill.childNodes[0].textContent = '⏰ 타임세일 ';
+    }
+    updateAll();
+  }
+
+  // ── 캠페인 칩 ──
+  function toggleCampaign(id, btn) {
+    const already = btn.classList.contains('active');
+    document.querySelectorAll('.quick-chip.campaign').forEach(c => c.classList.remove('active'));
+    if (!already) { btn.classList.add('active'); state.campaignId = id; }
+    else { state.campaignId = ''; }
+    updateAll();
+  }
+
+  // ── 퀵필터 (무배당발/타임세일/스페셜/단독) ──
+  const quickFilterMap = {
+    'isPlusDelivery': 'true', 'isTimeSale': 'true',
+    'isSpecial': 'true', 'isExclusive': 'true'
+  };
+  function toggleQuickFilter(param, btn) {
+    btn.classList.toggle('active');
+    if (btn.classList.contains('active')) state.filters[param] = 'true';
+    else delete state.filters[param];
+    updateAll();
+  }
+
+  // ── 정렬 라디오 (POPULAR / NEW 배타) ──
+  function selectSort(code, btn) {
+    document.querySelectorAll('#sortChips .tag-chip').forEach(c => c.classList.remove('active'));
+    btn.classList.add('active');
+    state.sortCode = code;
+    updateAll();
+  }
+
+  // ── 필터 드롭다운 ──
+  function closeAllDropdowns() {
+    document.querySelectorAll('.filter-dropdown').forEach(d => d.classList.remove('open'));
+    document.querySelectorAll('.filter-pill').forEach(p => p.classList.remove('open'));
+  }
+  function toggleDropdown(id, btn) {
+    const dd = document.getElementById(id);
+    const isOpen = dd.classList.contains('open');
+    closeAllDropdowns();
+    if (!isOpen) {
+      const rect = btn.getBoundingClientRect();
+      dd.style.top = (rect.bottom + 6) + 'px';
+      dd.style.left = rect.left + 'px';
+      dd.classList.add('open');
+      btn.classList.add('open');
+    }
+  }
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('.filter-pill-wrap')) closeAllDropdowns();
+  });
+  document.addEventListener('scroll', closeAllDropdowns, true);
+
+  function setCategoryCode(code, btn) {
+    const dd = document.getElementById('dd-brand-cat');
+    const already = btn.classList.contains('active');
+    dd.querySelectorAll('.dropdown-opt').forEach(o => o.classList.remove('active'));
+    const pill = document.getElementById('pillCategoryWrap').querySelector('.filter-pill');
+    if (!already) {
+      btn.classList.add('active');
+      state.filters['categoryCode'] = code;
+      pill.classList.add('has-value');
+      pill.childNodes[0].textContent = btn.textContent + ' ';
+    } else {
+      delete state.filters['categoryCode'];
+      pill.classList.remove('has-value');
+      pill.childNodes[0].textContent = '카테고리 ';
+    }
+    updateAll();
+  }
+
+  function setFilter(param, value, btn) {
+    const dd = btn.closest('.filter-dropdown');
+    const already = btn.classList.contains('active');
+    dd.querySelectorAll('.dropdown-opt').forEach(o => o.classList.remove('active'));
+    if (!already) { btn.classList.add('active'); state.filters[param] = value; }
+    else delete state.filters[param];
+    // 필 has-value 표시
+    const pill = dd.closest('.filter-pill-wrap').querySelector('.filter-pill');
+    pill.classList.toggle('has-value', !already);
+    updateAll();
+  }
+
+  function setPrice(min, max, btn) {
+    btn.closest('.filter-dropdown').querySelectorAll('.dropdown-opt').forEach(o => o.classList.remove('active'));
+    btn.classList.add('active');
+    if (min) { state.filters['minPrice'] = min; document.getElementById('minPriceInput').value = min; }
+    else { delete state.filters['minPrice']; document.getElementById('minPriceInput').value = ''; }
+    if (max) { state.filters['maxPrice'] = max; document.getElementById('maxPriceInput').value = max; }
+    else { delete state.filters['maxPrice']; document.getElementById('maxPriceInput').value = ''; }
+    updateAll();
+  }
+
+  // ── URL 빌더 (브랜드숍 전용) ──
+  function buildUrl() {
+    const topBrand = document.getElementById('brandInput').value.trim();
+    const id = getBrandId(topBrand);
+    if (!id) return null;
+    const base = `https://www.musinsa.com/brand/${id}/products`;
+    const params = new URLSearchParams();
+
+    // PRD URL 생성 로직 순서 (URLSearchParams는 set 순서를 보존)
+    // 1. tag — 항상 맨 앞
+    if (state.tag) params.set('tag', state.tag);
+    // 2. campaignId
+    if (state.campaignId) params.set('campaignId', state.campaignId);
+    // 3. sortCode — NEW(신상품순) 선택 시에만 (POPULAR은 default라 생략)
+    if (state.sortCode === 'NEW') params.set('sortCode', 'NEW');
+    // 4. is* 플래그 — 고정 순서
+    ['isTimeSale', 'isCoupon', 'isSpecial', 'isPlusDelivery', 'isLowestPrice', 'isExclusive'].forEach(k => {
+      if (state.filters[k] === 'true') params.set(k, 'true');
+    });
+    // 4-1. timeSaleType — isTimeSale 우산 파라미터 뒤에 하위유형 부착
+    if (state.timeSaleType) params.set('timeSaleType', state.timeSaleType);
+    // 5. categoryCode
+    if (state.filters['categoryCode']) params.set('categoryCode', state.filters['categoryCode']);
+    // 6. 가격 (필터 프리셋 또는 직접 입력)
+    const minP = state.filters['minPrice'] || document.getElementById('minPriceInput').value;
+    const maxP = state.filters['maxPrice'] || document.getElementById('maxPriceInput').value;
+    if (minP) params.set('minPrice', minP);
+    if (maxP) params.set('maxPrice', maxP);
+    // 7. isSale
+    if (state.filters['isSale'] === 'true') params.set('isSale', 'true');
+    // 8. discountRate
+    if (state.discountRate) params.set('discountRate', state.discountRate);
+
+    const qs = params.toString();
+    return qs ? `${base}?${qs}` : base;
+  }
+
+  function updateAll() {
+    const url = buildUrl();
+    const el = document.getElementById('urlPreview');
+    if (url) {
+      el.textContent = url;
+      el.style.color = '#111';
+      setStep(1, 'done'); setStep(2, 'active');
+    } else {
+      el.textContent = '설정을 완료하면 URL이 자동 생성됩니다';
+      el.style.color = '#a1a1aa';
+      setStep(1, 'active');
+    }
+    updatePreview();
+    syncCopyKeyword();
+    // 필터 조회 버튼 활성화 (브랜드/URL이 유효할 때만)
+    const sb = document.getElementById('searchFilterBtn');
+    if (sb) sb.disabled = !url;
+  }
+
+  // ── 카피 키워드 자동 입력 ──
+  const quickFilterLabelMap = {
+    'isSale': '세일', 'isSpecial': '스페셜', 'isCoupon': '쿠폰',
+    'isPlusDelivery': '무배당발', 'isLowestPrice': '최저가 도전', 'isExclusive': '무신사 단독',
+  };
+  const timeSaleTypeLabelMap = {
+    'signature': '시그니처특가', 'weekly': '위클리특가', 'limitedstock': '한정수량',
+    'daily': '하루특가', 'fixedprice': '균일가', 'period': '기간특가',
+  };
+  const discountRateLabelMap = {
+    'under_30': '~30% 할인', 'over_30_under_50': '30~50% 할인',
+    'over_50_under_70': '50~70% 할인', 'over_70': '70% 이상 할인',
+  };
+  function buildKeywords() {
+    const brand = document.getElementById('brandInput').value.trim();
+    const parts = [];
+    if (brand) parts.push(brand);
+    if (state.campaignId && campaignNameMap[state.campaignId]) parts.push(campaignNameMap[state.campaignId]);
+    if (state.tag) parts.push(state.tag);
+    if (state.filters['categoryCode'] && catNameMap[state.filters['categoryCode']]) parts.push(catNameMap[state.filters['categoryCode']]);
+    if (state.timeSaleType && timeSaleTypeLabelMap[state.timeSaleType]) parts.push(timeSaleTypeLabelMap[state.timeSaleType]);
+    Object.keys(state.filters).forEach(k => {
+      if (quickFilterLabelMap[k] && state.filters[k] === 'true') parts.push(quickFilterLabelMap[k]);
+    });
+    // 가격 범위
+    const minP = state.filters['minPrice'] || document.getElementById('minPriceInput')?.value;
+    const maxP = state.filters['maxPrice'] || document.getElementById('maxPriceInput')?.value;
+    if (minP || maxP) {
+      const fmt = (v) => v ? `${(+v/10000).toFixed(0)}만` : '';
+      const range = (minP && maxP) ? `${fmt(minP)}~${fmt(maxP)}원`
+                  : (maxP)         ? `${fmt(maxP)}원 이하`
+                  : (minP)         ? `${fmt(minP)}원 이상` : '';
+      if (range) parts.push(range);
+    }
+    if (state.discountRate && discountRateLabelMap[state.discountRate]) parts.push(discountRateLabelMap[state.discountRate]);
+    if (state.sortCode === 'NEW') parts.push('신상품');
+    return parts.join(', ');
+  }
+  function syncCopyKeyword() {
+    const ta = document.getElementById('copyKeywordInput');
+    if (!ta || state.keywordManualEdit) return;
+    ta.value = buildKeywords();
+  }
+  function markKeywordManualEdit() {
+    state.keywordManualEdit = true;
+  }
+
+  // ── 랜딩페이지 상품 미리보기 (Mock) ──
+  const mockProductNames = [
+    '오버핏 반팔 티셔츠','레귤러핏 셔츠','와이드 데님 팬츠','루즈핏 후드 집업',
+    '베이직 슬랙스','크롭 자켓','피그먼트 맨투맨','테이퍼드 카고 팬츠'
+  ];
+  const mockPrices = ['39,000','49,000','69,000','59,000','79,000','129,000','55,000','89,000'];
+  const mockDiscounts = [40, 0, 30, 50, 20, 0, 35, 25];
+
+  function renderProductGrid() {
+    const grid = document.getElementById('productGrid');
+    const meta = document.getElementById('productGridMeta');
+    if (!grid) return;
+
+    const raw = document.getElementById('brandInput').value.trim();
+    const recognized = !!raw && (!!brandMap[raw] || !!brandTags[state.brandId]);
+
+    if (!recognized) {
+      grid.innerHTML = '<div class="product-grid-empty">브랜드를 입력하면<br>해당 랜딩페이지의 상품이<br>표시됩니다</div>';
+      if (meta) meta.textContent = '브랜드와 필터 설정 시 노출 상품이 표시됩니다';
+      return;
+    }
+
+    // 필터 조합 hash → 상품 노출 offset
+    const filterStr = Object.entries(state.filters).map(([k,v]) => k+v).join('') + state.campaignId + state.tag + state.discountRate + state.timeSaleType;
+    let hash = 0;
+    for (let i = 0; i < filterStr.length; i++) hash = (hash * 31 + filterStr.charCodeAt(i)) | 0;
+    const offset = Math.abs(hash) % thumbImages.length;
+
+    // 필터 개수에 따라 노출 상품 수가 줄어드는 mock
+    const activeCount = Object.keys(state.filters).length
+      + (state.campaignId ? 1 : 0)
+      + (state.discountRate ? 1 : 0)
+      + (state.tag ? 1 : 0);
+    const filteredCount = Math.max(6, Math.floor(1240 * Math.pow(0.68, activeCount)));
+
+    const renderCount = Math.min(12, filteredCount);
+    let html = '';
+    let maxDiscount = 0;
+    // 필터별로 할인율 분포 변형 (타임세일이면 더 큰 할인, 쿠폰이면 일정 30%)
+    const isTimeSale = state.filters['isTimeSale'] === 'true';
+    const isCoupon = state.filters['isCoupon'] === 'true';
+    for (let i = 0; i < renderCount; i++) {
+      const src = thumbImages[(offset + i) % thumbImages.length];
+      const name = mockProductNames[(offset + i) % mockProductNames.length];
+      const price = mockPrices[(offset + i) % mockPrices.length];
+      let disc = mockDiscounts[(offset + i) % mockDiscounts.length];
+      if (isTimeSale && disc < 50) disc = Math.min(70, disc + 30);  // 타임세일은 더 큰 할인
+      if (disc > maxDiscount) maxDiscount = disc;
+      html += `
+        <div class="product-item">
+          <div class="product-thumb"><img src="${src}"></div>
+          <div class="product-name">${raw} · ${name}</div>
+          <div class="product-price-row">
+            ${disc > 0 ? `<span class="product-discount">${disc}%</span>` : ''}
+            <span class="product-price">${price}원</span>
+          </div>
+        </div>
+      `;
+    }
+    grid.innerHTML = html;
+    state.maxDiscount = maxDiscount;
+    if (meta) meta.textContent = `필터 조건 매칭 약 ${filteredCount.toLocaleString()}개 상품`;
+    // 서브타이틀 토큰({{disc}})이 자동 치환되도록 미리보기 재렌더
+    updatePreview();
+  }
+
+  function setStep(num, status) {
+    const el = document.getElementById('step' + num);
+    if (!el) return;
+    el.classList.remove('active', 'done');
+    if (status) el.classList.add(status);
+  }
+
+  // ── AI 소재 생성 ──
+  const thumbImages = [
+    'image/5718868_17750222060210_big.webp','image/5888150_17749981575567_big.webp',
+    'image/5888152_17749982206094_big.webp','image/5951618_17749201742965_big.webp',
+    'image/5951642_17719229896371_big.webp','image/5951646_17727850175066_big.webp',
+    'image/5951660_17750225232197_big.webp','image/5973411_17749978100203_big.webp',
+  ];
+
+  const campaignNameMap = {
+    '2026tshirtsfestival': '티셔츠페스티벌',
+    '2026travelweek': '여행잡화위크',
+    'onlymubeauty': '오직무신사뷰티',
+  };
+  const catNameMap = {
+    '001':'상의','003':'하의','002':'아우터','004':'신발','005':'가방','006':'액세서리',
+    '104015':'반팔 티셔츠','104016':'긴팔 티셔츠','104017':'맨투맨',
+    '104018':'후드','104019':'데님 팬츠','104020':'슬랙스','104001':'바람막이',
+  };
+
+  // 필터 조회 버튼 → 랜딩페이지 미리보기 + 상품 이미지 후보 동시 갱신
+  function searchFilter() {
+    const url = buildUrl();
+    if (!url) { showToast('브랜드 ID를 입력해주세요'); return; }
+    renderProductGrid();
+    renderProductImages();
+    state.filterSearched = true;
+    showToast('필터 조회 완료 — 상품 이미지에서 1개를 선택하세요');
+  }
+
+  // 랜딩페이지 상품 이미지 8개 렌더 (브랜드 기준)
+  function renderProductImages() {
+    const grid = document.getElementById('thumbGrid');
+    if (!grid) return;
+    grid.innerHTML = '';
+    for (let i = 0; i < 8; i++) {
+      const src = thumbImages[i % thumbImages.length];
+      const div = document.createElement('div');
+      div.className = 'thumb-item' + (state.selectedThumb === i ? ' selected' : '');
+      div.onclick = () => selectProductImage(i, div);
+      div.innerHTML = `<img src="${src}"><div class="thumb-check">✓</div>`;
+      grid.appendChild(div);
+    }
+  }
+
+  function selectProductImage(idx, el) {
+    document.querySelectorAll('#thumbGrid .thumb-item').forEach(t => t.classList.remove('selected'));
+    el.classList.add('selected');
+    state.selectedThumb = idx;
+    state.selectedImageSrc = thumbImages[idx];
+    // 미리보기는 AI 소재 생성하기 클릭 시 크롭과 함께 채워짐
+    enableAiBtn();
+  }
+
+  function applyImageToPreview(src) {
+    const area = document.getElementById('bannerPreview');
+    area.style.backgroundImage = `url(${src})`;
+    area.style.backgroundSize = 'cover';
+    area.style.backgroundPosition = '50% 40%';
+    document.getElementById('emptyPreview').style.display = 'none';
+    document.getElementById('horizImgArea').innerHTML = `<img src="${src}">`;
+  }
+
+  function enableAiBtn() {
+    document.getElementById('aiGenBtn').disabled = false;
+    refreshPublishState();
+  }
+
+  // AI 소재 생성: 타이틀·서브타이틀 카피 + 자동 크롭만 수행
+  function runAiGen() {
+    if (!state.selectedImageSrc) { showToast('배너 이미지를 먼저 선택해주세요'); return; }
+    const url = buildUrl();
+    if (!url) { showToast('랜딩 URL을 먼저 설정해주세요'); return; }
+
+    const btn = document.getElementById('aiGenBtn');
+    const loading = document.getElementById('aiLoading');
+    btn.style.display = 'none';
+    loading.classList.add('show');
+
+    const steps = ['타이틀 · 서브타이틀 생성 중...', '이미지 크롭 중...'];
+    document.getElementById('aiLoadingText').textContent = steps[0];
+    let si = 0;
+    const iv = setInterval(() => {
+      si++;
+      if (si < steps.length) document.getElementById('aiLoadingText').textContent = steps[si];
+    }, 600);
+
+    setTimeout(() => {
+      clearInterval(iv);
+      loading.classList.remove('show');
+      btn.style.display = '';
+      btn.innerHTML = '✦ AI 소재 재생성';
+
+      autoFillCopy();
+      state.imageLoaded = true;
+      renderCropResult();
+
+      state.aiGenerated = true;
+      setStep(2, 'done'); setStep(3, 'active');
+      updatePreview();
+      showToast('AI 소재 생성 완료! 카피와 크롭을 확인하세요');
+    }, 1300);
+  }
+
+  // AI 크롭 결과를 우측 배너 미리보기에 적용
+  // (실제 픽셀 크롭 대신 CSS object-fit/background-size로 5:6, 3:2 영역에 맞춰 자동 크롭)
+  function renderCropResult() {
+    const src = state.selectedImageSrc;
+    if (!src) return;
+    const area = document.getElementById('bannerPreview');
+    area.style.backgroundImage = `url("${src}")`;
+    area.style.backgroundSize = 'cover';
+    area.style.backgroundPosition = 'center';
+    document.getElementById('emptyPreview').style.display = 'none';
+    document.getElementById('horizImgArea').innerHTML = `<img src="${src}">`;
+  }
+
+  function autoFillCopy() {
+    const brand = document.getElementById('brandInput').value.trim();
+
+    // 카피 키워드 textarea를 카피 생성의 주 소스로 사용
+    const kwRaw = (document.getElementById('copyKeywordInput')?.value || '').trim();
+    const tokens = kwRaw ? kwRaw.split(',').map(s => s.trim()).filter(Boolean) : [];
+
+    // 타이틀 (18자 이내) — 키워드 토큰을 자연스럽게 조합
+    let title = '';
+    if (tokens.length > 0) {
+      // 브랜드명이 첫 토큰이면 그대로 사용, 아니면 brand + 첫 토큰
+      const hasBrandFirst = brand && tokens[0] === brand;
+      const lead = hasBrandFirst ? tokens[0] : (brand ? brand : tokens[0]);
+      const rest = hasBrandFirst ? tokens.slice(1) : (brand ? tokens : tokens.slice(1));
+      // 18자 이내로 가능한 만큼 토큰을 이어붙임
+      title = lead;
+      for (const t of rest) {
+        const next = title + ' ' + t;
+        if (next.length > 18) break;
+        title = next;
+      }
+    } else {
+      // 키워드가 비어 있으면 기존 로직 폴백
+      const campaign = campaignNameMap[state.campaignId] || '';
+      const cat      = catNameMap[state.filters['categoryCode']] || '';
+      const tag      = state.tag;
+      if (campaign && brand)   title = brand + ' ' + campaign;
+      else if (tag && brand)   title = brand + ' ' + tag;
+      else if (cat && brand)   title = brand + ' ' + cat;
+      else if (brand)          title = brand + ' 신상 컬렉션';
+      else                     title = '신상 컬렉션';
+    }
+
+    // 서브타이틀 — 할인율 자리는 {{disc}} 토큰으로 저장 (렌더 시점에 치환)
+    const kwHas = (w) => kwRaw.includes(w);
+    let sub;
+    if (state.filters['isTimeSale'] === 'true' || kwHas('타임세일')) sub = '타임세일 최대 {{disc}}%';
+    else if (state.filters['isCoupon'] === 'true' || kwHas('쿠폰'))  sub = '최대 {{disc}}% 할인 + 쿠폰';
+    else if (kwHas('신상'))                                          sub = '신상 최대 {{disc}}%';
+    else                                                             sub = '최대 {{disc}}% 할인';
+
+    const ti = document.getElementById('titleInput');
+    const si = document.getElementById('subInput');
+    ti.value = title.slice(0, 18); si.value = sub.slice(0, 16);
+    state.title = ti.value; state.sub = si.value; updatePreview();
+  }
+
+
+  function markManualEdit(f) {
+    if (f === 'title') document.getElementById('titleInput').classList.remove('ai-filled');
+    else document.getElementById('subInput').classList.remove('ai-filled');
+  }
+
+  function updatePreview() {
+    state.title = document.getElementById('titleInput').value;
+    state.sub = document.getElementById('subInput').value;
+    document.getElementById('titleCount').textContent = `${state.title.length} / 18자`;
+    document.getElementById('subCount').textContent = `${state.sub.length} / 16자`;
+    const hasImg = state.imageLoaded; const hasText = state.title.length > 0 || state.sub.length > 0;
+    document.getElementById('emptyPreview').style.display = hasImg ? 'none' : 'flex';
+    if (!hasImg) { const a = document.getElementById('bannerPreview'); a.style.backgroundImage = ''; a.style.background = ''; }
+    document.getElementById('bannerTextArea').classList.toggle('show', hasText);
+    const t = state.title; const titleEl = document.getElementById('previewTitle');
+    if (t.includes(' ')) {
+      const mid = Math.floor(t.length / 2); let best = -1, bd = Infinity;
+      for (let i = 0; i < t.length; i++) { if (t[i] === ' ' && Math.abs(i - mid) < bd) { bd = Math.abs(i - mid); best = i; } }
+      titleEl.innerHTML = t.slice(0, best) + '<br>' + t.slice(best + 1);
+    } else titleEl.textContent = t;
+    // 서브타이틀: {{disc}} 토큰을 현재 노출 상품 최대 할인율로 치환
+    const subRendered = resolveSubTokens(state.sub);
+    document.getElementById('previewSub').textContent = subRendered;
+
+    // 가로형 배너 텍스트 업데이트
+    const ht = document.getElementById('horizPreviewTitle');
+    const hs = document.getElementById('horizPreviewSub');
+    ht.textContent = state.title || '타이틀';
+    ht.style.color = state.title ? '#111' : '#d4d4d8';
+    hs.textContent = subRendered || '서브타이틀';
+    hs.style.color = state.sub ? '#71717a' : '#d4d4d8';
+
+    // 토큰 힌트 UI 토글
+    const hasToken = /\{\{disc\}\}/.test(state.sub);
+    const hint = document.getElementById('subTokenHint');
+    if (hint) hint.style.display = hasToken ? '' : 'none';
+
+    refreshPublishState();
+  }
+
+  function resolveSubTokens(text) {
+    if (!text) return text;
+    const disc = state.maxDiscount || 50;
+    return text.replace(/\{\{disc\}\}/g, disc);
+  }
+
+  // ── 이미지 업로드 (크롭은 AI 생성 시 자동) ──
+  let uploadedImage = null;
+  function setAssetTab(tab, el) {
+    document.querySelectorAll('.upload-tab').forEach(t => t.classList.remove('active'));
+    el.classList.add('active');
+    document.getElementById('productImagesZone').style.display = tab === 'product' ? '' : 'none';
+    document.getElementById('uploadZone').style.display = tab === 'upload' ? '' : 'none';
+  }
+  function handleDrop(e) {
+    e.preventDefault();
+    document.getElementById('uploadDropZone').style.borderColor = '';
+    const f = e.dataTransfer.files[0];
+    if (f && f.type.startsWith('image/')) processFile(f);
+  }
+  function handleFileUpload(e) { const f = e.target.files[0]; if (f) processFile(f); }
+  function processFile(f) {
+    const r = new FileReader();
+    r.onload = (e) => {
+      uploadedImage = e.target.result;
+      state.selectedImageSrc = uploadedImage;
+      document.getElementById('uploadDropZone').style.display = 'none';
+      document.getElementById('uploadPreview').style.display = '';
+      document.getElementById('uploadedImgPreview').src = uploadedImage;
+      // 상품이미지 선택 해제
+      document.querySelectorAll('#thumbGrid .thumb-item').forEach(t => t.classList.remove('selected'));
+      state.selectedThumb = null;
+      // 미리보기는 AI 소재 생성하기 클릭 시 크롭과 함께 채워짐
+      enableAiBtn();
+    };
+    r.readAsDataURL(f);
+  }
+  function resetUpload() {
+    uploadedImage = null;
+    state.imageLoaded = false;
+    state.selectedImageSrc = '';
+    document.getElementById('uploadDropZone').style.display = '';
+    document.getElementById('uploadPreview').style.display = 'none';
+    document.getElementById('fileInput').value = '';
+    document.getElementById('bannerPreview').style.backgroundImage = '';
+    document.getElementById('emptyPreview').style.display = 'flex';
+    document.getElementById('horizImgArea').innerHTML = '🖼';
+    document.getElementById('aiGenBtn').disabled = true;
+    updatePreview();
+  }
+
+  function copyUrl() { const url = buildUrl(); if (!url) return; navigator.clipboard.writeText(url).then(() => showToast('URL이 복사됐어요')); }
+  function showToast(msg) { const t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 2500); }
+
+  // ── 발행 필수항목 체크 (랜딩 URL · 배너 이미지 · 타이틀 · 서브타이틀 · 전시 기간) ──
+  function getMissingForPublish() {
+    const missing = [];
+    if (!buildUrl()) missing.push('랜딩 URL');
+    if (!state.selectedImageSrc) missing.push('배너 이미지');
+    if (!document.getElementById('titleInput').value.trim()) missing.push('타이틀');
+    if (!document.getElementById('subInput').value.trim()) missing.push('서브타이틀');
+    if (!document.getElementById('startDate').value || !document.getElementById('endDate').value) missing.push('전시 기간');
+    return missing;
+  }
+  function refreshPublishState() {
+    const pubBtn = document.getElementById('publishBtn');
+    const note = document.getElementById('submitNote');
+    if (!pubBtn) return;
+    // 발행된 소재: 발행 버튼은 '발행 중단' 고정, 저장은 항상 가능 (디플최 즉시 반영)
+    if (isPublished) {
+      pubBtn.disabled = false;
+      if (note) note.textContent = '"저장" 시 디스플레이 최적화에 즉시 반영 · "발행 중단" 시 노출이 종료됩니다';
+      return;
+    }
+    const missing = getMissingForPublish();
+    if (missing.length === 0) {
+      pubBtn.disabled = false;
+      note.textContent = '발행 시 디스플레이 최적화에 캠페인·광고그룹·소재가 생성됩니다';
+    } else {
+      pubBtn.disabled = true;
+      note.textContent = missing.join(' · ') + ' 입력 시 발행할 수 있어요';
+    }
+  }
+
+  // 저장 — 발행 전이면 소재 DB에 '등록중'으로 저장, 발행 후면 디플최에 즉시 반영
+  function saveDraft() {
+    const btn = document.getElementById('saveBtn');
+    btn.disabled = true; btn.textContent = '저장 중...';
+    const published = isPublished;
+    persistMaterial(published ? 'live' : 'draft');
+    setTimeout(() => {
+      btn.disabled = false; btn.textContent = '저장';
+      showToast(published
+        ? '저장 완료 — 디스플레이 최적화에 반영됐어요'
+        : '저장 완료 — \"등록중\" 상태로 저장됐어요');
+    }, 700);
+  }
+
+  // 발행 — 디플최 캠페인·광고그룹·소재 생성(상태: 진행중)
+  function publish() {
+    const missing = getMissingForPublish();
+    if (missing.length) { showToast(missing.join(', ') + ' 입력이 필요해요'); return; }
+    const btn = document.getElementById('publishBtn');
+    btn.disabled = true; btn.textContent = '발행 중...';
+    document.getElementById('saveBtn').disabled = true;
+    persistMaterial('live');
+    setTimeout(() => {
+      isPublished = true;
+      document.getElementById('saveBtn').disabled = false;
+      applyPublishedUI();   // 발행 버튼 → '발행 중단'으로 전환
+      setStep(3, 'done'); setStep(4, 'done');
+      showToast('디스플레이 최적화에 발행됐어요 🎉 — 이제 "저장"으로 수정 반영, "발행 중단"으로 종료할 수 있어요');
+    }, 1200);
+  }
+
+  // 초기화
+  const toLocalInput = (d) => {
+    const tz = d.getTimezoneOffset() * 60000;
+    return new Date(d.getTime() - tz).toISOString().slice(0, 16);
+  };
+  document.getElementById('startDate').value = toLocalInput(new Date());
+  document.getElementById('endDate').value = toLocalInput(new Date(Date.now() + 7*24*60*60*1000));
+  refreshPublishState();
+
+  // ── 편집 진입 컨텍스트 (리스트에서 소재 클릭 시 id·status 전달) ──
+  // 발행이란 디플최에 소재가 생성되어 노출대기중·노출중·노출종료 중 하나인 상태.
+  // '중단'은 그 소재를 즉시 미노출시키는 동작이며, 상태는 '종료'로 통합 반영한다.
+  // 따라서 발행된 소재(live/ended)의 편집화면에서만 '중단' 버튼을 노출한다.
+  const editParams = new URLSearchParams(location.search);
+  editId = editParams.get('id');
+  editStatus = editParams.get('status');
+  isPublished = (editStatus === 'live' || editStatus === 'ended');
+  if (editId) loadEditingMaterial();
+  if (isPublished) applyPublishedUI();
+
+  // 발행된 소재 화면: 발행 버튼을 '발행 중단'으로 전환
+  function applyPublishedUI() {
+    const pub = document.getElementById('publishBtn');
+    if (!pub) return;
+    pub.textContent = '발행 중단';
+    pub.classList.add('danger');
+    pub.style.background = '';
+    pub.disabled = false;
+    pub.onclick = stopMaterial;
+    refreshPublishState();
+  }
+
+  // ── 발행/임시저장한 소재를 저장 (프로토타입: localStorage) ──
+  function nextMaterialId() {
+    let maxId = 1048;
+    try {
+      const arr = JSON.parse(localStorage.getItem('createdMaterials') || '[]');
+      arr.forEach(x => { if (x.id > maxId) maxId = x.id; });
+    } catch (e) {}
+    return maxId + 1;
+  }
+  function persistMaterial(status) {
+    const id = editId ? Number(editId) : nextMaterialId();
+    const material = {
+      id: id,
+      type: '브랜드숍',
+      brand: document.getElementById('brandInput').value.trim(),
+      title: document.getElementById('titleInput').value.trim(),
+      sub: document.getElementById('subInput').value.trim(),
+      status: status,
+      start: document.getElementById('startDate').value,
+      end: document.getElementById('endDate').value,
+      regId: 'sollee.lee',
+      url: buildUrl() || '',
+      thumb: state.selectedImageSrc || '',
+    };
+    try {
+      const arr = JSON.parse(localStorage.getItem('createdMaterials') || '[]');
+      const i = arr.findIndex(x => x.id === material.id);
+      if (i >= 0) arr[i] = material; else arr.unshift(material);
+      localStorage.setItem('createdMaterials', JSON.stringify(arr));
+    } catch (e) {}
+    editId = String(id);   // 신규 저장 후에도 같은 레코드를 갱신하도록 id 고정
+    return id;
+  }
+
+  // ── 편집 진입: 저장된 소재 데이터로 폼 복원 ──
+  function loadEditingMaterial() {
+    let m = null;
+    try { m = JSON.parse(localStorage.getItem('editingMaterial') || 'null'); } catch (e) {}
+    if (!m || String(m.id) !== String(editId)) return;
+
+    // 1) 브랜드 → 태그/필터 영역 노출
+    document.getElementById('brandInput').value = m.brand || '';
+    onBrandInput();
+
+    // 2) 전시기간
+    if (m.start) document.getElementById('startDate').value = m.start;
+    if (m.end) document.getElementById('endDate').value = m.end;
+
+    // 3) URL 파싱 → 태그·캠페인·정렬·필터 복원
+    restoreFiltersFromUrl(m.url);
+
+    // 4) 이미지 복원
+    if (m.thumb) {
+      state.selectedImageSrc = m.thumb;
+      state.imageLoaded = true;
+      state.filterSearched = true;
+      const idx = thumbImages.indexOf(m.thumb);
+      if (idx >= 0) state.selectedThumb = idx;
+      renderProductImages();
+      renderProductGrid();
+      renderCropResult();
+      document.getElementById('aiGenBtn').disabled = false;
+      if (idx < 0) {
+        // 업로드 이미지: 업로드 탭 미리보기에 표시
+        const up = document.getElementById('uploadedImgPreview');
+        if (up) up.src = m.thumb;
+      }
+    }
+
+    // 5) 카피
+    document.getElementById('titleInput').value = m.title || '';
+    document.getElementById('subInput').value = m.sub || '';
+    state.aiGenerated = true;
+
+    // 6) 갱신
+    state.keywordManualEdit = false;
+    updateAll();
+    updatePreview();
+    setStep(1, 'done'); setStep(2, 'done'); setStep(3, 'active');
+    showToast('소재 #' + m.id + ' 정보를 불러왔어요');
+  }
+
+  // URL 쿼리스트링을 파싱해 state·UI(칩/드롭다운)를 복원
+  function restoreFiltersFromUrl(url) {
+    if (!url) return;
+    const qIdx = url.indexOf('?');
+    const p = new URLSearchParams(qIdx >= 0 ? url.slice(qIdx + 1) : '');
+
+    // 태그
+    const tagVal = p.get('tag');
+    if (tagVal) {
+      state.tag = tagVal;
+      const chip = [...document.querySelectorAll('#tagChips .tag-chip')].find(c => c.textContent.trim() === tagVal);
+      if (chip) chip.classList.add('active');
+    }
+    // 캠페인
+    const camp = p.get('campaignId');
+    if (camp) {
+      state.campaignId = camp;
+      const btn = [...document.querySelectorAll('.quick-chip.campaign')].find(b => (b.getAttribute('onclick') || '').includes("'" + camp + "'"));
+      if (btn) btn.classList.add('active');
+    }
+    // 정렬
+    if (p.get('sortCode') === 'NEW') {
+      state.sortCode = 'NEW';
+      document.getElementById('sort-popular')?.classList.remove('active');
+      document.getElementById('sort-new')?.classList.add('active');
+    }
+    // boolean 토글 pill
+    const boolMap = { isSale: 'qf-sale', isCoupon: 'qf-coupon', isSpecial: 'qf-special', isPlusDelivery: 'qf-delivery', isLowestPrice: 'qf-lowestprice', isExclusive: 'qf-exclusive' };
+    Object.keys(boolMap).forEach(k => {
+      if (p.get(k) === 'true') {
+        state.filters[k] = 'true';
+        document.getElementById(boolMap[k])?.classList.add('active');
+      }
+    });
+    // 타임세일 + 하위유형
+    if (p.get('isTimeSale') === 'true') {
+      state.filters['isTimeSale'] = 'true';
+      const t = p.get('timeSaleType');
+      if (t) activateDropdownOpt('dd-timesale', t, '⏰ ', (v) => state.timeSaleType = v);
+    }
+    // 카테고리
+    const cat = p.get('categoryCode');
+    if (cat) activateDropdownOpt('dd-brand-cat', cat, '', (v) => state.filters['categoryCode'] = v);
+    // 가격
+    const minP = p.get('minPrice'), maxP = p.get('maxPrice');
+    if (minP) { state.filters['minPrice'] = minP; document.getElementById('minPriceInput').value = minP; }
+    if (maxP) { state.filters['maxPrice'] = maxP; document.getElementById('maxPriceInput').value = maxP; }
+    if (minP || maxP) {
+      document.getElementById('dd-price').closest('.filter-pill-wrap').querySelector('.filter-pill').classList.add('has-value');
+    }
+    // 할인율
+    const dr = p.get('discountRate');
+    if (dr) activateDropdownOpt('dd-discount', dr, '', (v) => state.discountRate = v);
+  }
+
+  // 드롭다운에서 특정 값의 옵션을 활성화하고 pill 라벨/has-value 반영
+  function activateDropdownOpt(ddId, value, prefix, setState) {
+    const dd = document.getElementById(ddId);
+    if (!dd) return;
+    const opt = [...dd.querySelectorAll('.dropdown-opt')].find(o => (o.getAttribute('onclick') || '').includes("'" + value + "'"));
+    if (!opt) return;
+    opt.classList.add('active');
+    if (setState) setState(value);
+    const pill = dd.closest('.filter-pill-wrap').querySelector('.filter-pill');
+    pill.classList.add('has-value');
+    pill.childNodes[0].textContent = prefix + opt.textContent + ' ';
+  }
+
+  function stopMaterial() {
+    if (!confirm('이 소재의 발행을 중단할까요?\n중단하면 즉시 미노출되고 상태가 "종료"로 변경됩니다.')) return;
+    try {
+      const ov = JSON.parse(localStorage.getItem('materialStatusOverride') || '{}');
+      ov[editId] = 'ended';
+      localStorage.setItem('materialStatusOverride', JSON.stringify(ov));
+    } catch (e) {}
+    showToast('발행을 중단했어요 — "종료" 상태로 변경됩니다. 리스트로 이동합니다');
+    setTimeout(() => { location.href = 'prototype_리스트뷰.html'; }, 1300);
+  }
+</script>
+</body>
+</html>
