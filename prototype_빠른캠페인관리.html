@@ -1,0 +1,1371 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>빠른 캠페인 관리</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.2/babel.min.js"></script>
+  <style>
+    @import url('https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable.min.css');
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Pretendard Variable','Pretendard','Noto Sans KR',sans-serif; background: #F3F4F8; color: #111827; }
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-track { background: #F3F4F6; }
+    ::-webkit-scrollbar-thumb { background: #D1D5DB; border-radius: 3px; }
+    input:focus { border-color: #0099FF !important; box-shadow: 0 0 0 3px rgba(0,153,255,0.08) !important; }
+    input[type="date"] { color-scheme: light; }
+    input[type="date"]::-webkit-calendar-picker-indicator { opacity: 0.5; cursor: pointer; }
+    .hrow:hover { background: #E8E9EC !important; }
+    .hcr:hover { background: #F9F9F9 !important; }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+  <script type="text/babel">
+
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+function makeDummyImage(label, bg, fg) {
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='200' height='120'><rect width='200' height='120' fill='${bg}'/><rect x='60' y='22' width='80' height='55' rx='8' fill='${fg}' opacity='0.15'/><circle cx='82' cy='44' r='10' fill='${fg}' opacity='0.4'/><polygon points='60,77 88,44 112,62 132,50 160,77' fill='${fg}' opacity='0.3'/><text x='100' y='107' font-family='sans-serif' font-size='10' font-weight='700' fill='${fg}' opacity='0.7' text-anchor='middle'>${label}</text></svg>`;
+  return { dataUrl: "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg), name: `${label}.svg`, size: svg.length };
+}
+let _nextCampaignId = 55813;
+let _nextAgId = 74260;
+let _nextCrId = 74730;
+const uid = (p) => p==="C" ? String(_nextCampaignId++) : p==="AG" ? String(_nextAgId++) : String(_nextCrId++);
+const deepClone = (o) => JSON.parse(JSON.stringify(o));
+
+// ─── Constants ────────────────────────────────────────────────────────────────
+const COUNTRIES = ["한국","일본","미국","호주","캐나다","홍콩","인도네시아","말레이시아","뉴질랜드","필리핀","싱가포르","대만","태국","베트남"];
+const FILTER_COUNTRIES = ["한국","일본","미국","호주","캐나다","홍콩","인도네시아","말레이시아","뉴질랜드","필리핀","싱가포르","대만","태국","베트남"];
+const FILTER_ZONES = ["스토어홈","뷰티","아울렛","슈즈","럭셔리","키즈","스포츠","유즈드"];
+const FILTER_TYPES = ["빅배너","퍼널배너","판배너","앱스플래시","하이라이팅 퀵메뉴","PLP 띠배너"];
+const BRAND_OPTIONS = ["삼성","LG","나이키","아디다스","구찌","프라다","샤넬","루이비통","발렌시아가","버버리","몽클레어","스톤아일랜드","아미","메종마르지엘라","오프화이트","아크네 스튜디오","아페쎄","이자벨마랑","토즈","페라가모"];
+const GENDERS = ["전체", "남성", "여성"];
+const LABEL1_OPTIONS = ["전체", "캠페인(전사)", "캠페인(스토어)", "캠페인(전문관)", "캠페인(카테고리)", "브랜드", "마케팅 seg.", "혜택", "컨텐츠", "기타"];
+const LABEL2_OPTIONS = ["전체", "시즌", "리포트/매거진", "쇼케이스(발매/신상)", "카드/결제", "가입/구매", "스냅", "세일", "기타"];
+const LABEL3_OPTIONS = ["전체", "상의", "아우터", "바지", "원피스/스커트", "속옷/홈웨어", "가방", "패션소품", "디지털/라이프", "신발", "뷰티", "스포츠/레저", "키즈", "아울렛", "부티크", "어스"];
+const CREATIVE_SPECS = {
+  "빅배너":           { images: [{ key:"main", label:"메인 이미지", ratio:"1:1",  rw:1, rh:1  }] },
+  "앱스플래시":       { images: [{ key:"main", label:"메인 이미지", ratio:"9:16", rw:9, rh:16 }] },
+  "하이라이트 퀵메뉴":{ images: [{ key:"main", label:"메인 이미지", ratio:"4:3",  rw:4, rh:3  }] },
+  "판배너":           { images: [{ key:"main", label:"메인 이미지", ratio:"3:4",  rw:3, rh:4  }] },
+  "PLP띠배너":        { images: [{ key:"main", label:"메인 이미지", ratio:"3:2",  rw:3, rh:2  }] },
+  "퍼널배너":         { images: [
+    { key:"img1", label:"이미지 1", ratio:"3:2", rw:3, rh:2 },
+    { key:"img2", label:"이미지 2", ratio:"5:6", rw:5, rh:6 },
+  ]},
+};
+// 소재 타입별 필드 스펙
+const CR_TYPE_SPEC = {
+  "빅배너":         { images:1, imageSpec:"1:1", texts:[{key:"title",label:"타이틀",max:22},{key:"subtitle",label:"서브타이틀",max:18}] },
+  "퍼널배너":       { images:2, imageSpec:"3:2 + 5:6", texts:[{key:"title",label:"타이틀",max:18},{key:"subtitle",label:"서브타이틀",max:16}] },
+  "앱스플래시":     { images:1, imageSpec:"9:16", texts:[{key:"title",label:"타이틀",max:60}] },
+  "하이라이트 퀵메뉴":{ images:1, imageSpec:"4:3",   texts:[{key:"title",label:"타이틀",max:16}] },
+  "하이라이팅 퀵메뉴":{ images:1, imageSpec:"4:3",   texts:[{key:"title",label:"타이틀",max:16}] },
+  "PLP 띠배너":     { images:1, imageSpec:"3:2",    texts:[{key:"title",label:"타이틀",max:18},{key:"subtitle",label:"서브타이틀",max:30}] },
+};
+
+const LANG_KEYS = ["ko", "ja", "en", "zhCN", "zhTW"];
+const LANG_LABELS = { ko:"한국어", ja:"일본어", en:"English", zhCN:"简体", zhTW:"繁體" };
+const CC = {
+  한국:{ bg:"#F0F0F0", text:"#555555" }, 일본:{ bg:"#F0F0F0", text:"#555555" },
+  미국:{ bg:"#F0F0F0", text:"#555555" }, 중국:{ bg:"#F0F0F0", text:"#555555" },
+};
+const INP = { padding:"8px 11px", border:"1.5px solid #E5E7EB", borderRadius:7, fontSize:13, fontFamily:"inherit", outline:"none", color:"#111827", width:"100%", boxSizing:"border-box" };
+
+// ─── Mock Data ────────────────────────────────────────────────────────────────
+// 구좌신청 단위로 캠페인을 묶는 구조
+// appId: 마케팅 구좌관리 도메인에서 발행하는 외부 식별자
+const INITIAL_DATA = [
+  {
+    appId: "MAIN-608441",
+    appName: "뚜오미오X플러피시티러스",
+    startDate: "2024-09-09", endDate: "2024-09-23",
+    campaigns: [
+      {
+        id:"55812", country:"한국", name:"뚜오미오X플러피시티러스", visibility:"노출", landingUrl:"https://www.musinsa.com/content/1478205946656275084", startDate:"2024-09-09", endDate:"2024-09-23",
+        eventTypes:[], categories:["상의"],
+        zones:["스토어홈"], adTypes:["빅배너"],
+        adGroups:[
+          { id:"74250", name:"뚜오미오X플러피시티러스_남성", gender:"남성", ageRange:"18-34", mktGroup:"첫 구매 후 15일 이내", visibility:"노출", promoted:"해당", startDate:"2024-09-09", endDate:"2024-09-23", creatives:[
+            { id:"74724", visibility:"노출", type:"빅배너", image:makeDummyImage("빅배너","#F0F0F0","#BBBBBB"), text:{ko:"추석 빅세일",ja:"추석セール",en:"Chuseok Big Sale",zhCN:"秋夕大促",zhTW:"秋夕大促"}, subtitle:{ko:"최대 50% 할인",ja:"最大50%オフ",en:"Up to 50% off",zhCN:"最高五折优惠",zhTW:"最高五折優惠"}, fields:{} },
+          ]},
+          { id:"74249", name:"뚜오미오X플러피시티러스_여성", gender:"여성", ageRange:"18-34", visibility:"미노출", startDate:"2024-09-09", endDate:"2024-09-23", creatives:[
+            { id:"74723", visibility:"미노출", type:"빅배너", image:makeDummyImage("빅배너","#F0F0F0","#BBBBBB"), text:{ko:"추석 빅세일",ja:"추석セール",en:"Chuseok Big Sale",zhCN:"秋夕大促",zhTW:"秋夕大促"}, subtitle:{ko:"최대 50% 할인",ja:"最大50%オフ",en:"Up to 50% off",zhCN:"最高五折优惠",zhTW:"最高五折優惠"}, fields:{} },
+          ]},
+        ],
+      },
+    ],
+  },
+  {
+    appId: "MAIN-608392",
+    appName: "후드후드 패션 위크 브랜드데이",
+    startDate: "2024-09-06", endDate: "2024-09-08",
+    campaigns: [
+      {
+        id:"55811", country:"한국", name:"후드후드 패션 위크 브랜드데이 ~30% 쿠폰", visibility:"미노출", landingUrl:"https://www.musinsa.com/content/1475308454348403320", startDate:"2024-09-06", endDate:"2024-09-08",
+        eventTypes:[], categories:["뷰티"],
+        zones:["스토어홈"], adTypes:["퍼널배너", "PLP 띠배너"],
+        adGroups:[
+          { id:"74248", name:"후드후드 패션 위크 브랜드데이 ~30% 쿠폰_전체", gender:"전체", ageRange:"전체", startDate:"2024-09-06", endDate:"2024-09-08", creatives:[
+            { id:"74722", visibility:"노출", type:"퍼널배너", images:[makeDummyImage("퍼널1","#F0F0F0","#BBBBBB"),makeDummyImage("퍼널2","#F0F0F0","#BBBBBB")], text:{ko:"후드후드 패션위크",ja:"フードフード",en:"Hood Hood Fashion Week",zhCN:"时尚周",zhTW:"時尚週"}, subtitle:{ko:"브랜드데이 ~30% 쿠폰",ja:"ブランドデー ~30%クーポン",en:"Brand Day ~30% Coupon",zhCN:"品牌日~30%优惠券",zhTW:"品牌日~30%優惠券"}, fields:{} },
+            { id:"74721", visibility:"미노출", type:"PLP 띠배너", image:makeDummyImage("PLP","#F0F0F0","#BBBBBB"), text:{ko:"후드후드 패션위크",ja:"フードフード",en:"Hood Hood Fashion Week",zhCN:"时尚周",zhTW:"時尚週"}, subtitle:{ko:"브랜드데이 ~30% 쿠폰",ja:"ブランドデー ~30%クーポン",en:"Brand Day ~30% Coupon",zhCN:"品牌日~30%优惠券",zhTW:"品牌日~30%優惠券"}, fields:{} },
+          ]},
+        ],
+      },
+    ],
+  },
+  {
+    appId: "MAIN-608317",
+    appName: "26SS 신상 발매 기획전",
+    startDate: "2024-09-09", endDate: "2024-09-23",
+    campaigns: [
+      {
+        id:"55810", country:"한국", name:"디스이즈파인 26SS 발매 기획전", visibility:"노출", landingUrl:"https://www.musinsa.com/campaign/nikeairmax2026/0", startDate:"2024-09-09", endDate:"2024-09-16",
+        eventTypes:[], categories:["뷰티"],
+        zones:["뷰티"], adTypes:["빅배너"],
+        adGroups:[
+          { id:"74247", name:"디스이즈파인 26SS 발매 기획전_남성", gender:"남성", ageRange:"18-34", mktGroup:"회원 + 0구매", mktPriority:"해당", startDate:"2024-09-09", endDate:"2024-09-23", creatives:[
+            { id:"74720", visibility:"노출", type:"빅배너", image:makeDummyImage("빅배너","#F0F0F0","#BBBBBB"), text:{ko:"26SS 발매 기획전",ja:"26SSリリース",en:"26SS Launch",zhCN:"26SS上新",zhTW:"26SS上新"}, subtitle:{ko:"디스이즈파인 신상 먼저 만나보세요",ja:"新作をいち早くチェック",en:"Discover New Arrivals First",zhCN:"抢先体验新品",zhTW:"搶先體驗新品"}, fields:{} },
+          ]},
+          { id:"74246", name:"디스이즈파인 26SS 발매 기획전_여성", gender:"여성", ageRange:"18-34", startDate:"2024-09-09", endDate:"2024-09-23", creatives:[
+            { id:"74719", visibility:"노출", type:"빅배너", image:makeDummyImage("빅배너","#F0F0F0","#BBBBBB"), text:{ko:"26SS 발매 기획전",ja:"26SSリリース",en:"26SS Launch",zhCN:"26SS上新",zhTW:"26SS上新"}, subtitle:{ko:"디스이즈파인 신상 먼저 만나보세요",ja:"新作をいち早くチェック",en:"Discover New Arrivals First",zhCN:"抢先体验新品",zhTW:"搶先體驗新品"}, fields:{} },
+          ]},
+        ],
+      },
+    ],
+  },
+  {
+    appId: "MAIN-608204",
+    appName: "오찌 × 유희 콜라보 멀티포맷",
+    startDate: "2024-09-10", endDate: "2024-09-20",
+    campaigns: [
+      {
+        id:"55809", country:"한국", name:"하이라이트+앱스플-오찌 × 유희", visibility:"미노출", landingUrl:"https://www.musinsa.com/campaign/nikeairmax2026/0", startDate:"2024-09-10", endDate:"2024-09-20",
+        eventTypes:[], categories:["상의"],
+        zones:["스토어홈"], adTypes:["앱스플래시", "하이라이팅 퀵메뉴"],
+        adGroups:[
+          { id:"74245", name:"하이라이트+앱스플-오찌 × 유희_앱스플래시_남성", gender:"남성", ageRange:"18-34", startDate:"2024-09-09", endDate:"2024-09-23", creatives:[
+            { id:"74718", visibility:"노출", type:"앱스플래시", image:makeDummyImage("스플래시","#F0F0F0","#BBBBBB"), text:{ko:"오찌 × 유희",ja:"オッチ × ユイ",en:"Ozzi × Yuhee",zhCN:"奥奇 × 有希",zhTW:"奧奇 × 有希"}, subtitle:{ko:"콜라보 한정 컬렉션",ja:"コラボ限定コレクション",en:"Collab Limited Collection",zhCN:"联名限量系列",zhTW:"聯名限量系列"}, fields:{} },
+          ]},
+          { id:"74244", name:"하이라이트+앱스플-오찌 × 유희_하이라이트 퀵메뉴_남성", gender:"남성", ageRange:"18-34", startDate:"2024-09-09", endDate:"2024-09-23", creatives:[
+            { id:"74717", visibility:"미노출", type:"하이라이트 퀵메뉴", image:makeDummyImage("퀵메뉴","#F0F0F0","#BBBBBB"), text:{ko:"오찌 × 유희",ja:"オッチ × ユイ",en:"Ozzi × Yuhee",zhCN:"奥奇 × 有希",zhTW:"奧奇 × 有希"}, subtitle:{ko:"콜라보 한정 컬렉션",ja:"コラボ限定コレクション",en:"Collab Limited Collection",zhCN:"联名限量系列",zhTW:"聯名限量系列"}, fields:{} },
+          ]},
+          { id:"74243", name:"하이라이트+앱스플-오찌 × 유희_앱스플래시_여성", gender:"여성", ageRange:"18-34", startDate:"2024-09-09", endDate:"2024-09-23", creatives:[
+            { id:"74716", visibility:"노출", type:"앱스플래시", image:makeDummyImage("스플래시","#F0F0F0","#BBBBBB"), text:{ko:"오찌 × 유희",ja:"オッチ × ユイ",en:"Ozzi × Yuhee",zhCN:"奥奇 × 有希",zhTW:"奧奇 × 有希"}, subtitle:{ko:"콜라보 한정 컬렉션",ja:"コラボ限定コレクション",en:"Collab Limited Collection",zhCN:"联名限量系列",zhTW:"聯名限量系列"}, fields:{} },
+          ]},
+          { id:"74242", name:"하이라이트+앱스플-오찌 × 유희_하이라이트 퀵메뉴_여성", gender:"여성", ageRange:"18-34", startDate:"2024-09-09", endDate:"2024-09-23", creatives:[
+            { id:"74715", visibility:"미노출", type:"하이라이트 퀵메뉴", image:makeDummyImage("퀵메뉴","#F0F0F0","#BBBBBB"), text:{ko:"오찌 × 유희",ja:"オッチ × ユイ",en:"Ozzi × Yuhee",zhCN:"奥奇 × 有希",zhTW:"奧奇 × 有希"}, subtitle:{ko:"콜라보 한정 컬렉션",ja:"コラボ限定コレクション",en:"Collab Limited Collection",zhCN:"联名限量系列",zhTW:"聯名限量系列"}, fields:{} },
+          ]},
+        ],
+      },
+    ],
+  },
+];
+
+// ─── Small UI ─────────────────────────────────────────────────────────────────
+const Badge = ({ label, bg, text }) => <span style={{ fontSize:11, fontWeight:700, padding:"2px 8px", borderRadius:5, background:bg, color:text }}>{label}</span>;
+const CountryBadge = ({ country }) => { const c=CC[country]||{bg:"#F3F4F6",text:"#6B7280"}; return <Badge label={country} bg={c.bg} text={c.text} />; };
+const GenderBadge = ({ gender }) => { const m={남성:["#F0F0F0","#555555"],여성:["#F0F0F0","#555555"],전체:["#F0F0F0","#555555"]}; const [bg,t]=m[gender]||["#F3F4F6","#6B7280"]; return <Badge label={gender} bg={bg} text={t} />; };
+
+function SectionLabel({ color, label }) {
+  return (
+    <div style={{ display:"flex", alignItems:"center", gap:7, marginBottom:10 }}>
+      <div style={{ width:3, height:15, borderRadius:2, background:color }} />
+      <span style={{ fontSize:11, fontWeight:800, color, letterSpacing:"0.6px", textTransform:"uppercase" }}>{label}</span>
+    </div>
+  );
+}
+
+function MultiChip({ options, value, onChange, colorFn }) {
+  return (
+    <div style={{ display:"flex", flexWrap:"wrap", gap:6 }}>
+      {options.map(o => {
+        const on = value.includes(o);
+        const s = colorFn ? colorFn(o,on) : { bg:on?"#E6F4FF":"#fff", border:on?"#0099FF":"#E5E7EB", text:on?"#0077DD":"#6B7280" };
+        return <div key={o} onClick={() => onChange(on?value.filter(v=>v!==o):[...value,o])} style={{ padding:"6px 12px", borderRadius:8, border:`1.5px solid ${s.border}`, background:s.bg, color:s.text, fontSize:12, fontWeight:on?700:400, cursor:"pointer", transition:"all 0.12s", userSelect:"none" }}>{o}</div>;
+      })}
+    </div>
+  );
+}
+
+function ImageUploadCell({ value, onChange }) {
+  const ref = useRef(null);
+  const handleFile = (file) => {
+    if (!file||!file.type.startsWith("image/")) return;
+    const reader = new FileReader();
+    reader.onload = (e) => onChange({ dataUrl:e.target.result, name:file.name });
+    reader.readAsDataURL(file);
+  };
+  return (
+    <div>
+      {value
+        ? <img src={value.dataUrl} alt="" style={{ width:52, height:34, objectFit:"cover", borderRadius:5, border:"1px solid #E5E7EB", cursor:"pointer" }} onClick={()=>ref.current?.click()} title="클릭하여 교체" />
+        : <div onClick={()=>ref.current?.click()} style={{ width:52, height:34, borderRadius:5, border:"1.5px dashed #D1D5DB", background:"#F9FAFB", display:"flex", alignItems:"center", justifyContent:"center", cursor:"pointer" }}>
+            <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M7 3v8M3 7h8" stroke="#9CA3AF" strokeWidth="1.5" strokeLinecap="round"/></svg>
+          </div>
+      }
+      <input ref={ref} type="file" accept="image/*" style={{ display:"none" }} onChange={e=>{const f=e.target.files?.[0];if(f)handleFile(f);e.target.value="";}} />
+    </div>
+  );
+}
+
+function TextLangCell({ value }) {
+  return (
+    <div style={{ minWidth:200, display:"flex", flexDirection:"column", gap:5 }}>
+      {LANG_KEYS.map(l => (
+        <div key={l} style={{ display:"flex", alignItems:"center", gap:6 }}>
+          <span style={{ fontSize:10, fontWeight:700, color:"#9CA3AF", width:38, flexShrink:0 }}>{LANG_LABELS[l]}</span>
+          <span style={{ fontSize:12, color:"#374151", padding:"5px 0", display:"block" }}>{value?.[l]||""}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// ─── 소재 타입별 인라인 편집 카드 ──────────────────────────────────────────────
+// ─── Slot Image Upload ────────────────────────────────────────────────────────
+function SlotImageUpload({ imgSpec, value, onChange }) {
+  const ref = useRef(null);
+  const handleFile = (file) => {
+    if (!file||!file.type.startsWith("image/")) return;
+    const reader = new FileReader();
+    reader.onload = (e) => onChange({ dataUrl:e.target.result, name:file.name });
+    reader.readAsDataURL(file);
+  };
+  const previewH = Math.round(80 * imgSpec.rh / imgSpec.rw);
+  return (
+    <div style={{ flex:1, minWidth:0 }}>
+      <div style={{ fontSize:10, color:"#9CA3AF", fontWeight:600, marginBottom:4 }}>
+        {imgSpec.label}
+      </div>
+      {!value
+        ? <div onClick={()=>ref.current?.click()} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();handleFile(e.dataTransfer.files?.[0]);}}
+            style={{ border:"2px dashed #D1D5DB", borderRadius:7, height:previewH+24, display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"center", cursor:"pointer", background:"#FAFAFA", gap:3 }}>
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M8 3v10M3 8h10" stroke="#D1D5DB" strokeWidth="1.5" strokeLinecap="round"/></svg>
+            <span style={{ fontSize:10, color:"#D1D5DB" }}>업로드</span>
+          </div>
+        : <div style={{ border:"1.5px solid #D1FAE5", borderRadius:7, overflow:"hidden" }}>
+            <div style={{ position:"relative", height:previewH+24, background:"#F3F4F6", display:"flex", alignItems:"center", justifyContent:"center", cursor:"pointer" }} onClick={()=>ref.current?.click()}>
+              <img src={value.dataUrl} alt="" style={{ maxWidth:"100%", maxHeight:"100%", objectFit:"contain" }} />
+              <button onClick={e=>{e.stopPropagation();onChange(null);}} style={{ position:"absolute", top:4, right:4, width:18, height:18, borderRadius:4, border:"none", background:"rgba(0,0,0,0.45)", color:"#fff", cursor:"pointer", fontSize:11, display:"flex", alignItems:"center", justifyContent:"center" }}>✕</button>
+            </div>
+          </div>
+      }
+      <input ref={ref} type="file" accept="image/*" style={{ display:"none" }} onChange={e=>{const f=e.target.files?.[0];if(f)handleFile(f);e.target.value="";}} />
+    </div>
+  );
+}
+
+function SlotCard({ typeName, spec, images, onChange }) {
+  const hasAny = spec.images.some(s => images[s.key]);
+  return (
+    <div style={{ border:`1.5px solid ${hasAny?"#10B981":"#E5E7EB"}`, borderRadius:9, overflow:"hidden", transition:"border-color 0.15s" }}>
+      <div style={{ display:"flex", alignItems:"center", gap:8, padding:"8px 12px", background:hasAny?"#F0FDF4":"#FAFAFA" }}>
+        <span style={{ fontSize:12, fontWeight:700, color:hasAny?"#059669":"#374151" }}>{typeName}</span>
+        <span style={{ fontSize:10, color:"#9CA3AF" }}>{spec.images.length}종</span>
+        {hasAny && <span style={{ marginLeft:"auto", fontSize:10, color:"#10B981", fontWeight:700 }}>✓ 업로드됨</span>}
+      </div>
+      <div style={{ padding:"8px 12px 10px", display:"flex", gap:10 }}>
+        {spec.images.map(imgSpec => (
+          <SlotImageUpload key={imgSpec.key} imgSpec={imgSpec} value={images[imgSpec.key]||null} onChange={val=>onChange(imgSpec.key,val)} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ─── Clone Modal ──────────────────────────────────────────────────────────────
+function CloneModal({ campaign, appId, onClose, onConfirm }) {
+  const [name, setName] = useState(campaign.name);
+  const [countries, setCountries] = useState([]);
+
+  const handleConfirm = () => {
+    if (!countries.length) return;
+    const newCampaigns = countries.map(country => {
+      const c = deepClone(campaign);
+      c.id = uid("C"); c.name = name; c.country = country;
+      c.adGroups = c.adGroups.map(ag => ({ ...ag, id:uid("AG"), creatives:ag.creatives.map(cr=>({...cr,id:uid("CR")})) }));
+      return c;
+    });
+    onConfirm(newCampaigns, appId);
+  };
+
+  return (
+    <div style={{ position:"fixed", inset:0, background:"rgba(17,24,39,0.5)", zIndex:200, display:"flex", alignItems:"flex-start", justifyContent:"center", paddingTop:52, backdropFilter:"blur(3px)" }} onClick={e=>e.target===e.currentTarget&&onClose()}>
+      <div style={{ background:"#fff", width:"100%", maxWidth:560, maxHeight:"calc(100vh - 68px)", display:"flex", flexDirection:"column", borderRadius:"0 0 16px 16px", boxShadow:"0 24px 64px rgba(0,0,0,0.2)" }}>
+        <div style={{ padding:"15px 22px 13px", borderBottom:"1px solid #F3F4F6", display:"flex", alignItems:"center", justifyContent:"space-between", flexShrink:0, background:"#FFFBEB" }}>
+          <div style={{ display:"flex", alignItems:"center", gap:10 }}>
+            <div style={{ width:30, height:30, borderRadius:8, background:"#FEF3C7", display:"flex", alignItems:"center", justifyContent:"center" }}>
+              <svg width="15" height="15" viewBox="0 0 15 15" fill="none"><rect x="1" y="4" width="8" height="10" rx="1.5" stroke="#D97706" strokeWidth="1.3"/><rect x="5" y="1" width="8" height="10" rx="1.5" fill="#FEF3C7" stroke="#D97706" strokeWidth="1.3"/></svg>
+            </div>
+            <div>
+              <div style={{ fontSize:14, fontWeight:800, color:"#111827" }}>캠페인 복제</div>
+              <div style={{ fontSize:11, color:"#9CA3AF", marginTop:1 }}>선택한 국가 수만큼 캠페인이 생성됩니다</div>
+            </div>
+          </div>
+          <button onClick={onClose} style={{ width:28, height:28, borderRadius:7, border:"1px solid #E5E7EB", background:"#fff", cursor:"pointer", color:"#6B7280", display:"flex", alignItems:"center", justifyContent:"center", fontSize:14 }}>✕</button>
+        </div>
+        <div style={{ flex:1, overflowY:"auto", padding:"18px 22px", display:"flex", flexDirection:"column", gap:16 }}>
+          <div>
+            <div style={{ fontSize:11, fontWeight:700, color:"#9CA3AF", marginBottom:5, textTransform:"uppercase" }}>구좌신청 ID</div>
+            <div style={{ display:"flex", alignItems:"center", gap:8, padding:"8px 11px", background:"#F9FAFB", border:"1.5px solid #E5E7EB", borderRadius:7 }}>
+              <span style={{ fontSize:12, fontFamily:"monospace", color:"#374151", fontWeight:600 }}>{appId}</span>
+              <span style={{ fontSize:11, color:"#9CA3AF", marginLeft:4 }}>· 복제 시 동일한 구좌신청 ID로 등록됩니다</span>
+            </div>
+          </div>
+          <div>
+            <div style={{ fontSize:11, fontWeight:700, color:"#9CA3AF", marginBottom:5, textTransform:"uppercase" }}>캠페인명</div>
+            <input type="text" value={name} onChange={e=>setName(e.target.value)} style={INP} />
+          </div>
+          <div>
+            <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", marginBottom:8 }}>
+              <div style={{ fontSize:11, fontWeight:700, color:"#9CA3AF", textTransform:"uppercase" }}>타겟 국가 (복수 선택)</div>
+              <div style={{ display:"flex", gap:6 }}>
+                <button
+                  onClick={()=>setCountries(COUNTRIES.filter(c=>c!=="한국"))}
+                  style={{ fontSize:11, fontWeight:700, padding:"4px 10px", borderRadius:6, border:"1.5px solid #E5E7EB", background: countries.length===COUNTRIES.length-1 && !countries.includes("한국") ? "#E6F4FF" : "#fff", color: countries.length===COUNTRIES.length-1 && !countries.includes("한국") ? "#0077DD" : "#6B7280", cursor:"pointer", fontFamily:"inherit", whiteSpace:"nowrap" }}>
+                  🌐 글로벌 전체
+                </button>
+                <button
+                  onClick={()=>setCountries([])}
+                  style={{ fontSize:11, fontWeight:600, padding:"4px 10px", borderRadius:6, border:"1.5px solid #E5E7EB", background:"#fff", color:"#9CA3AF", cursor:"pointer", fontFamily:"inherit" }}>
+                  초기화
+                </button>
+              </div>
+            </div>
+            <MultiChip options={COUNTRIES} value={countries} onChange={setCountries}
+              colorFn={(o,on) => { const c=CC[o]||{bg:"#F3F4F6",text:"#6B7280"}; return { bg:on?c.bg:"#fff", border:on?c.text:"#E5E7EB", text:on?c.text:"#6B7280" }; }} />
+            {countries.length > 0 && (
+              <div style={{ marginTop:10, padding:"9px 12px", background:"#F0FDF4", border:"1px solid #BBF7D0", borderRadius:7, fontSize:12, color:"#059669" }}>
+                ✓ {countries.length}개 국가 선택 → 캠페인 {countries.length}개 생성
+              </div>
+            )}
+          </div>
+
+          <div>
+            <div style={{ fontSize:11, fontWeight:700, color:"#9CA3AF", marginBottom:8, textTransform:"uppercase" }}>
+              하위 구조 상속 · 광고그룹 {campaign.adGroups.length}개 · 소재 {campaign.adGroups.reduce((s,ag)=>s+ag.creatives.length,0)}개
+            </div>
+            <div style={{ display:"flex", flexDirection:"column", gap:6 }}>
+              {campaign.adGroups.map(ag => (
+                <div key={ag.id} style={{ border:"1px solid #E5E7EB", borderRadius:8, overflow:"hidden" }}>
+                  <div style={{ padding:"7px 11px", background:"#FAFAFA", display:"flex", alignItems:"center", gap:7 }}>
+                    <span style={{ fontSize:12, fontWeight:600, color:"#374151" }}>{ag.name}</span>
+                    <GenderBadge gender={ag.gender} />
+
+                  </div>
+                  <div style={{ padding:"6px 11px 8px", display:"flex", gap:6, flexWrap:"wrap" }}>
+                    {ag.creatives.map(cr => (
+                      <div key={cr.id} style={{ display:"flex", alignItems:"center", gap:5, background:"#F3F4F6", borderRadius:5, padding:"3px 7px" }}>
+                        <img src={cr.image.dataUrl} alt="" style={{ width:24, height:16, objectFit:"cover", borderRadius:3 }} />
+                        <span style={{ fontSize:11, color:"#374151" }}>{cr.type}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+        <div style={{ padding:"12px 22px", borderTop:"1px solid #F3F4F6", display:"flex", alignItems:"center", justifyContent:"space-between", flexShrink:0, background:"#FAFAFA", borderRadius:"0 0 16px 16px" }}>
+          <span style={{ fontSize:11, color:"#9CA3AF" }}>원본: <b style={{ fontFamily:"monospace", color:"#6B7280" }}>{campaign.id}</b></span>
+          <div style={{ display:"flex", gap:8 }}>
+            <button onClick={onClose} style={{ padding:"8px 18px", border:"1.5px solid #E5E7EB", borderRadius:7, background:"#fff", color:"#6B7280", fontSize:12, fontWeight:600, cursor:"pointer", fontFamily:"inherit" }}>취소</button>
+            <button onClick={handleConfirm} disabled={!countries.length} style={{ padding:"8px 20px", border:"none", borderRadius:7, background:countries.length?"linear-gradient(135deg,#F59E0B,#EF4444)":"#E5E7EB", color:countries.length?"#fff":"#9CA3AF", fontSize:13, fontWeight:700, cursor:countries.length?"pointer":"not-allowed", fontFamily:"inherit", display:"flex", alignItems:"center", gap:6 }}>
+              {countries.length>1?`${countries.length}개 캠페인 생성`:"복제 생성"}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── Bulk Edit Modal ──────────────────────────────────────────────────────────
+function BulkEditModal({ selectedCampaigns, onClose, onApply }) {
+  const [checkedNodes, setCheckedNodes] = useState(new Set());
+  const [expandedApp, setExpandedApp] = useState(new Set(
+    [...new Set(selectedCampaigns.map(c=>c._appId))].filter(Boolean)
+  ));
+  const [expandedC, setExpandedC] = useState(new Set(selectedCampaigns.map(c=>c.id)));
+  const [expandedAG, setExpandedAG] = useState(new Set(selectedCampaigns.flatMap(c=>c.adGroups.map(ag=>ag.id))));
+
+  // selectedCampaigns에 _appId, _appName이 attach돼서 들어온다고 가정
+  // (Main에서 selectedCampaignObjs를 만들 때 attach)
+  // 구좌신청 단위로 그룹핑
+  const appGroups = [...new Set(selectedCampaigns.map(c=>c._appId||"(기타)"))].map(appId => ({
+    appId,
+    appName: selectedCampaigns.find(c=>c._appId===appId)?._appName || appId,
+    campaigns: selectedCampaigns.filter(c=>(c._appId||"(기타)")===appId),
+  }));
+
+  const [draft, setDraft] = useState({ agStartDate:"", agEndDate:"", agVisibility:"", agPromoted:"", agTargeting:"", agAge:[], agMktPriority:"", agMktGroup:"", visibility:"", landingUrl:"", country:"", label1:[], label2:[], label3:[], brands:[], adGroupGender:"", creativeSlots:{}, crVisibility:"", creativeText:{ko:"",ja:"",en:"",zhCN:"",zhTW:""}, creativeSubtitle:{ko:"",ja:"",en:"",zhCN:"",zhTW:""} });
+  const [activeFields, setActiveFields] = useState(new Set());
+  const [translating, setTranslating] = useState(null);
+
+  const toggleField = (f) => setActiveFields(p => { const s=new Set(p); s.has(f)?s.delete(f):s.add(f); return s; });
+  const setD = (k,v) => setDraft(p=>({...p,[k]:v}));
+
+  // cascade=false: 해당 노드만, cascade=true: 자식까지
+  const toggleCheck = (id, children=[], cascade=false) => {
+    setCheckedNodes(prev => {
+      const s = new Set(prev);
+      if (s.has(id)) { s.delete(id); if (cascade) children.forEach(c=>s.delete(c)); }
+      else           { s.add(id);    if (cascade) children.forEach(c=>s.add(c)); }
+      return s;
+    });
+  };
+
+  const checkedCampaigns = selectedCampaigns.filter(c=>checkedNodes.has(c.id));
+  const checkedAGs = selectedCampaigns.flatMap(c=>c.adGroups.filter(ag=>checkedNodes.has(ag.id)));
+  const checkedCRs = selectedCampaigns.flatMap(c=>c.adGroups.flatMap(ag=>ag.creatives.filter(cr=>checkedNodes.has(cr.id))));
+  const agHasBigBanner = checkedAGs.some(ag=>ag.creatives.some(cr=>cr.type==="빅배너"));
+  const totalChecked = checkedNodes.size;
+
+  const translateText = async (field) => {
+    const srcText = field === "creativeSubtitle" ? draft.creativeSubtitle.ko : draft.creativeText.ko;
+    if (!srcText) return;
+    setTranslating(field);
+    try {
+      const res = await fetch("https://api.anthropic.com/v1/messages", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({ model:"claude-sonnet-4-6", max_tokens:600, messages:[{ role:"user", content:`다음 한국어 패션/쇼핑 광고 문구를 일본어, 영어, 중국어 간체, 중국어 번체로 번역하세요. JSON만 응답: {"ja":"...","en":"...","zhCN":"...","zhTW":"..."}\n\n한국어: ${srcText}` }] }) });
+      const json = await res.json();
+      const tr = JSON.parse((json.content?.[0]?.text||"").replace(/```json|```/g,"").trim());
+      setDraft(p=>({...p, [field]:{...p[field],...tr}}));
+    } catch {}
+    setTranslating(null);
+  };
+
+  const FieldToggle = ({ id, label, accentColor, children }) => {
+    const on = activeFields.has(id);
+    return (
+      <div style={{ border:`1.5px solid ${on?accentColor:"#E5E7EB"}`, borderRadius:9, background:on?"#fff":"#FAFAFA", transition:"border-color 0.15s" }}>
+        <div onClick={()=>toggleField(id)} style={{ display:"flex", alignItems:"center", gap:9, padding:"10px 13px", cursor:"pointer", userSelect:"none" }}>
+          <div style={{ width:16, height:16, borderRadius:4, border:`2px solid ${on?accentColor:"#D1D5DB"}`, background:on?accentColor:"#fff", display:"flex", alignItems:"center", justifyContent:"center", flexShrink:0, transition:"all 0.12s" }}>
+            {on && <svg width="9" height="9" viewBox="0 0 9 9"><path d="M1.5 4.5l2 2 4-4" stroke="white" strokeWidth="1.6" fill="none" strokeLinecap="round" strokeLinejoin="round"/></svg>}
+          </div>
+          <span style={{ fontSize:12, fontWeight:600, color:on?"#111827":"#9CA3AF" }}>{label}</span>
+          {!on && <span style={{ fontSize:10, color:"#D1D5DB", marginLeft:"auto" }}>클릭하여 활성화</span>}
+        </div>
+        {on && <div style={{ padding:"2px 13px 12px", borderTop:`1px solid ${accentColor}22` }}>{children}</div>}
+      </div>
+    );
+  };
+
+  const Chk = ({ id, indeterminate }) => {
+    const checked = checkedNodes.has(id);
+    return (
+      <div style={{ width:15, height:15, borderRadius:4, border:`1.5px solid ${checked?"#0099FF":indeterminate?"#0099FF":"#D1D5DB"}`, background:checked?"#0099FF":indeterminate?"#E6F4FF":"#fff", display:"flex", alignItems:"center", justifyContent:"center", flexShrink:0, cursor:"pointer", transition:"all 0.12s" }}>
+        {checked && <svg width="9" height="9" viewBox="0 0 9 9"><path d="M1.5 4.5l2 2 4-4" stroke="white" strokeWidth="1.6" fill="none" strokeLinecap="round" strokeLinejoin="round"/></svg>}
+        {!checked && indeterminate && <div style={{ width:7, height:2, background:"#0099FF", borderRadius:1 }} />}
+      </div>
+    );
+  };
+
+  return (
+    <div style={{ position:"fixed", inset:0, background:"rgba(17,24,39,0.5)", zIndex:200, display:"flex", alignItems:"flex-start", justifyContent:"center", paddingTop:52, backdropFilter:"blur(3px)" }} onClick={e=>e.target===e.currentTarget&&onClose()}>
+      <div style={{ background:"#fff", width:"100%", maxWidth:1200, maxHeight:"calc(100vh - 80px)", display:"flex", flexDirection:"column", borderRadius:"0 0 16px 16px", boxShadow:"0 24px 64px rgba(0,0,0,0.2)" }}>
+        {/* Header */}
+        <div style={{ padding:"14px 22px 12px", borderBottom:"1px solid #F3F4F6", display:"flex", alignItems:"center", justifyContent:"space-between", flexShrink:0, background:"#F0F0F0" }}>
+          <div style={{ display:"flex", alignItems:"center", gap:10 }}>
+            <div style={{ width:30, height:30, borderRadius:8, background:"#E6F4FF", display:"flex", alignItems:"center", justifyContent:"center" }}>
+              <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M2 10.5V12h1.5l6.5-6.5-1.5-1.5L2 10.5zM11.7 3.3a1 1 0 000-1.4l-.6-.6a1 1 0 00-1.4 0l-.9.9 2 2 .9-.9z" fill="#0077DD"/></svg>
+            </div>
+            <div>
+              <div style={{ fontSize:14, fontWeight:800, color:"#111827" }}>일괄 수정</div>
+              <div style={{ fontSize:11, color:"#9CA3AF", marginTop:1 }}>왼쪽 트리에서 적용 대상 선택 → 오른쪽에서 수정 내용 입력</div>
+            </div>
+          </div>
+          <button onClick={onClose} style={{ width:28, height:28, borderRadius:7, border:"1px solid #E5E7EB", background:"#fff", cursor:"pointer", color:"#6B7280", display:"flex", alignItems:"center", justifyContent:"center", fontSize:14 }}>✕</button>
+        </div>
+
+        {/* Body */}
+        <div style={{ flex:1, display:"flex", overflow:"hidden" }}>
+          {/* ── 왼쪽 트리 ── */}
+          <div style={{ width:400, flexShrink:0, borderRight:"1px solid #F3F4F6", overflowY:"auto", padding:"14px 0" }}>
+            {(()=>{ const allNodeIds=selectedCampaigns.flatMap(c=>[c.id,...c.adGroups.map(ag=>ag.id),...c.adGroups.flatMap(ag=>ag.creatives.map(cr=>cr.id))]); const allSelected=allNodeIds.every(id=>checkedNodes.has(id)); const someSelected=allNodeIds.some(id=>checkedNodes.has(id)); return (
+              <div style={{ padding:"0 14px 10px", display:"flex", alignItems:"center", gap:8, borderBottom:"1px solid #F3F4F6", marginBottom:6 }}>
+                <div onClick={()=>{ if(allSelected){ setCheckedNodes(new Set()); } else { setCheckedNodes(new Set(allNodeIds)); } }} style={{ width:15, height:15, borderRadius:4, border:`2px solid ${allSelected?"#0099FF":someSelected?"#0099FF":"#D1D5DB"}`, background:allSelected?"#0099FF":"#fff", display:"flex", alignItems:"center", justifyContent:"center", flexShrink:0, cursor:"pointer", transition:"all 0.15s" }}>
+                  {allSelected && <svg width="8" height="8" viewBox="0 0 8 8"><path d="M1.5 4l2 2 3-3" stroke="#fff" strokeWidth="1.4" fill="none" strokeLinecap="round" strokeLinejoin="round"/></svg>}
+                  {!allSelected && someSelected && <div style={{ width:7, height:2, background:"#0099FF", borderRadius:1 }} />}
+                </div>
+                <span style={{ fontSize:11, fontWeight:700, color:"#9CA3AF", letterSpacing:"0.4px", textTransform:"uppercase" }}>전체 선택</span>
+              </div>
+            );})()}
+
+            {appGroups.map(appGroup => {
+              const appAllIds = appGroup.campaigns.flatMap(c=>[c.id,...c.adGroups.map(ag=>ag.id),...c.adGroups.flatMap(ag=>ag.creatives.map(cr=>cr.id))]);
+              const appAllChecked = appAllIds.every(id=>checkedNodes.has(id));
+              const appSomeChecked = appAllIds.some(id=>checkedNodes.has(id));
+              const appOpen = expandedApp.has(appGroup.appId);
+
+              return (
+                <div key={appGroup.appId}>
+                  {/* 구좌신청 행 */}
+                  <div style={{ display:"flex", alignItems:"center", gap:7, padding:"7px 14px", background:"#F5F6F8", borderBottom:"1px solid #ECEDF0" }}>
+                    <div onClick={()=>setExpandedApp(p=>{const s=new Set(p);s.has(appGroup.appId)?s.delete(appGroup.appId):s.add(appGroup.appId);return s;})} style={{ cursor:"pointer", flexShrink:0 }}>
+                      <svg width="11" height="11" viewBox="0 0 12 12" fill="none" style={{ transform:appOpen?"rotate(90deg)":"none", transition:"transform 0.12s" }}>
+                        <path d="M4.5 2.5l3 3.5-3 3.5" stroke="#9CA3AF" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round"/>
+                      </svg>
+                    </div>
+                    <div onClick={()=>{ const s=new Set(checkedNodes); appAllChecked?appAllIds.forEach(id=>s.delete(id)):appAllIds.forEach(id=>s.add(id)); setCheckedNodes(s); }} style={{ width:15, height:15, borderRadius:4, border:`1.5px solid ${appAllChecked?"#0099FF":appSomeChecked?"#0099FF":"#D1D5DB"}`, background:appAllChecked?"#0099FF":"#fff", display:"flex", alignItems:"center", justifyContent:"center", flexShrink:0, cursor:"pointer", transition:"all 0.12s" }}>
+                      {appAllChecked && <svg width="9" height="9" viewBox="0 0 9 9"><path d="M1.5 4.5l2 2 4-4" stroke="white" strokeWidth="1.6" fill="none" strokeLinecap="round" strokeLinejoin="round"/></svg>}
+                      {!appAllChecked && appSomeChecked && <div style={{ width:7, height:2, background:"#0099FF", borderRadius:1 }} />}
+                    </div>
+                    <span style={{ fontSize:10, fontFamily:"monospace", color:"#9CA3AF", fontWeight:700, flexShrink:0 }}>{appGroup.appId}</span>
+                    <span style={{ fontSize:12, fontWeight:700, color:"#374151", flex:1, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{appGroup.appName}</span>
+                    <button onClick={e=>{e.stopPropagation();const s=new Set(checkedNodes);appAllIds.forEach(id=>s.add(id));setCheckedNodes(s);}} style={{ flexShrink:0, fontSize:10, color:"#9CA3AF", padding:"2px 6px", border:"1px solid #E5E7EB", borderRadius:4, cursor:"pointer", background:"#fff", whiteSpace:"nowrap", fontFamily:"inherit" }}>하위 전체</button>
+                  </div>
+
+                  {/* 캠페인 목록 */}
+                  {appOpen && appGroup.campaigns.map(campaign => {
+                    const agIds = campaign.adGroups.map(ag=>ag.id);
+                    const crIds = campaign.adGroups.flatMap(ag=>ag.creatives.map(cr=>cr.id));
+                    const allIds = [campaign.id,...agIds,...crIds];
+                    const someChecked = allIds.some(id=>checkedNodes.has(id));
+                    const allChecked  = allIds.every(id=>checkedNodes.has(id));
+                    const cOpen = expandedC.has(campaign.id);
+                    return (
+                      <div key={campaign.id}>
+                        <div style={{ display:"flex", alignItems:"center", gap:7, padding:"6px 14px 6px 24px", background:allChecked?"#F0F0F0":someChecked?"#F7F7F7":"transparent" }}>
+                          <div onClick={()=>setExpandedC(p=>{const s=new Set(p);s.has(campaign.id)?s.delete(campaign.id):s.add(campaign.id);return s;})} style={{ cursor:"pointer", flexShrink:0 }}>
+                            <svg width="12" height="12" viewBox="0 0 12 12" fill="none" style={{ transform:cOpen?"rotate(90deg)":"none", transition:"transform 0.12s" }}>
+                              <path d="M4.5 2.5l3 3.5-3 3.5" stroke="#C0C4CC" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round"/>
+                            </svg>
+                          </div>
+                          <div onClick={()=>toggleCheck(campaign.id)}><Chk id={campaign.id} indeterminate={someChecked&&!allChecked} /></div>
+                          <span style={{ fontSize:11, fontWeight:600, color:"#111827", overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap", flex:1 }}>{campaign.name}</span>
+                          <CountryBadge country={campaign.country} />
+                          <button onClick={e=>{e.stopPropagation();toggleCheck(campaign.id,[...agIds,...crIds],true);}} style={{ flexShrink:0, fontSize:10, color:"#9CA3AF", padding:"2px 6px", border:"1px solid #E5E7EB", borderRadius:4, cursor:"pointer", background:"#fff", whiteSpace:"nowrap", fontFamily:"inherit" }}>하위 전체</button>
+                        </div>
+                        {cOpen && campaign.adGroups.map(ag => {
+                          const agCrIds = ag.creatives.map(cr=>cr.id);
+                          const agAllChecked = [ag.id,...agCrIds].every(id=>checkedNodes.has(id));
+                          const agSomeChecked = [ag.id,...agCrIds].some(id=>checkedNodes.has(id));
+                          const agOpen = expandedAG.has(ag.id);
+                          return (
+                            <div key={ag.id}>
+                              <div style={{ display:"flex", alignItems:"center", gap:7, padding:"5px 14px 5px 40px", background:agAllChecked?"#F0F0F0":agSomeChecked?"#F7F7F7":"transparent" }}>
+                                <div onClick={()=>setExpandedAG(p=>{const s=new Set(p);s.has(ag.id)?s.delete(ag.id):s.add(ag.id);return s;})} style={{ cursor:"pointer", flexShrink:0 }}>
+                                  <svg width="10" height="10" viewBox="0 0 10 10" fill="none" style={{ transform:agOpen?"rotate(90deg)":"none", transition:"transform 0.12s" }}>
+                                    <path d="M3.5 2l3 3-3 3" stroke="#C0C4CC" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round"/>
+                                  </svg>
+                                </div>
+                                <div onClick={()=>toggleCheck(ag.id)}><Chk id={ag.id} indeterminate={agSomeChecked&&!agAllChecked} /></div>
+                                <span style={{ fontSize:11, fontWeight:600, color:"#374151", flex:1, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{ag.name}</span>
+                                <GenderBadge gender={ag.gender} />
+                                <button onClick={e=>{e.stopPropagation();toggleCheck(ag.id,agCrIds,true);}} style={{ flexShrink:0, fontSize:10, color:"#9CA3AF", padding:"2px 6px", border:"1px solid #E5E7EB", borderRadius:4, cursor:"pointer", background:"#fff", whiteSpace:"nowrap", fontFamily:"inherit" }}>하위 전체</button>
+                              </div>
+                              {agOpen && ag.creatives.map(cr => (
+                                <div key={cr.id} onClick={()=>toggleCheck(cr.id)} style={{ display:"flex", alignItems:"center", gap:7, padding:"4px 14px 4px 58px", cursor:"pointer", background:checkedNodes.has(cr.id)?"#F0F0F0":"transparent" }}>
+                                  <Chk id={cr.id} />
+                                  <span style={{ fontSize:11, color:"#6B7280", overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{cr.type}</span>
+                                  <span style={{ fontSize:10, color:"#D1D5DB", fontFamily:"monospace", flexShrink:0 }}>{cr.id}</span>
+                                </div>
+                              ))}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            })}
+          </div>
+
+          {/* ── 오른쪽 필드 ── */}
+          <div style={{ flex:1, overflowY:"auto", padding:"14px 18px", display:"flex", flexDirection:"column", gap:10 }}>
+            {totalChecked === 0
+              ? <div style={{ flex:1, display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"center", color:"#D1D5DB", gap:10, paddingTop:60 }}>
+                  <svg width="36" height="36" viewBox="0 0 36 36" fill="none"><rect x="4" y="4" width="28" height="28" rx="6" stroke="#E5E7EB" strokeWidth="2"/><path d="M12 18h12M12 12h8M12 24h6" stroke="#E5E7EB" strokeWidth="2" strokeLinecap="round"/></svg>
+                  <span style={{ fontSize:13, color:"#9CA3AF" }}>왼쪽에서 적용 대상을 선택하세요</span>
+                </div>
+              : <>
+                  {checkedCampaigns.length > 0 && (
+                    <div style={{ display:"flex", flexDirection:"column", gap:8 }}>
+                      <SectionLabel color="#0099FF" label={`캠페인 (${checkedCampaigns.length}개 선택)`} />
+                      <FieldToggle id="visibility" label="노출 여부" accentColor="#0099FF">
+                        <div style={{ display:"flex", gap:7, marginTop:8 }}>
+                          {["노출","미노출"].map(opt => { const on=draft.visibility===opt; return (
+                            <label key={opt} onClick={()=>setD("visibility",opt)} style={{ display:"flex", alignItems:"center", gap:6, cursor:"pointer", padding:"7px 14px", border:`1.5px solid ${on?"#0099FF":"#E5E7EB"}`, borderRadius:8, background:on?"#E6F4FF":"#fff", flex:1, justifyContent:"center" }}>
+                              <div style={{ width:14, height:14, borderRadius:"50%", border:`2px solid ${on?"#0099FF":"#D1D5DB"}`, background:"#fff", display:"flex", alignItems:"center", justifyContent:"center", flexShrink:0 }}>
+                                {on && <div style={{ width:6, height:6, borderRadius:"50%", background:"#0099FF" }} />}
+                              </div>
+                              <span style={{ fontSize:13, fontWeight:on?700:400, color:on?"#0077DD":"#6B7280" }}>{opt}</span>
+                            </label>
+                          );})}
+                        </div>
+                      </FieldToggle>
+                      <FieldToggle id="country" label="노출 국가" accentColor="#0099FF">
+                        <div style={{ marginTop:8 }}>
+                          <MultiChip options={COUNTRIES} value={draft.country ? [draft.country] : []} onChange={v=>setD("country", v[v.length-1]||"")}
+                            colorFn={(o,on)=>({ bg:on?"#E6F4FF":"#fff", border:on?"#0099FF":"#E5E7EB", text:on?"#0077DD":"#6B7280" })} />
+                        </div>
+                      </FieldToggle>
+                      <FieldToggle id="landingUrl" label="랜딩 URL" accentColor="#0099FF">
+                        <div style={{ marginTop:8 }}>
+                          <input type="text" value={draft.landingUrl} onChange={e=>setD("landingUrl",e.target.value)} placeholder="https://" style={{ ...INP, width:"100%", boxSizing:"border-box" }} />
+                        </div>
+                      </FieldToggle>
+                      <FieldToggle id="label1" label="라벨1" accentColor="#0099FF">
+                        <div style={{ marginTop:8 }}><MultiChip options={LABEL1_OPTIONS} value={draft.label1} onChange={v=>setD("label1",v)} /></div>
+                      </FieldToggle>
+                      <FieldToggle id="label2" label="라벨2" accentColor="#0099FF">
+                        <div style={{ marginTop:8 }}><MultiChip options={LABEL2_OPTIONS} value={draft.label2} onChange={v=>setD("label2",v)} /></div>
+                      </FieldToggle>
+                      <FieldToggle id="label3" label="라벨3" accentColor="#0099FF">
+                        <div style={{ marginTop:8 }}><MultiChip options={LABEL3_OPTIONS} value={draft.label3} onChange={v=>setD("label3",v)} /></div>
+                      </FieldToggle>
+                      <FieldToggle id="brands" label="브랜드" accentColor="#0099FF">
+                        <div style={{ marginTop:8 }}>
+                          <div style={{ border:"1px solid #E5E7EB", borderRadius:8, minHeight:100, padding:"8px", background:"#fff", display:"flex", flexDirection:"column", gap:4 }}>
+                            {draft.brands.map((b,i)=>(
+                              <div key={i} style={{ fontSize:13, color:"#374151", padding:"2px 4px" }}>{b}</div>
+                            ))}
+                          </div>
+                          <div style={{ display:"flex", justifyContent:"flex-end", gap:6, marginTop:6 }}>
+                            <button onClick={()=>{ const v=window.prompt("브랜드명 입력"); if(v?.trim()) setD("brands",[...draft.brands, v.trim()]); }} style={{ padding:"5px 14px", border:"1.5px solid #E5E7EB", borderRadius:6, background:"#fff", fontSize:12, fontWeight:600, color:"#374151", cursor:"pointer", fontFamily:"inherit" }}>추가</button>
+                            <button onClick={()=>setD("brands", draft.brands.slice(0,-1))} style={{ padding:"5px 14px", border:"1.5px solid #E5E7EB", borderRadius:6, background:"#fff", fontSize:12, fontWeight:600, color:"#374151", cursor:"pointer", fontFamily:"inherit" }}>삭제</button>
+                          </div>
+                        </div>
+                      </FieldToggle>}
+                      <div style={{ height:1, background:"#F3F4F6", margin:"4px 0" }} />
+                    </div>
+                  )}
+                  {checkedAGs.length > 0 && (
+                    <div style={{ display:"flex", flexDirection:"column", gap:8 }}>
+                      <SectionLabel color="#F59E0B" label={`광고그룹 (${checkedAGs.length}개 선택)`} />
+                      <FieldToggle id="agVisibility" label="노출 여부" accentColor="#F59E0B">
+                        <div style={{ display:"flex", gap:7, marginTop:8 }}>
+                          {["노출","미노출"].map(opt=>{ const on=draft.agVisibility===opt; return (
+                            <label key={opt} onClick={()=>setD("agVisibility",opt)} style={{ display:"flex", alignItems:"center", gap:6, cursor:"pointer", padding:"7px 14px", border:`1.5px solid ${on?"#F59E0B":"#E5E7EB"}`, borderRadius:8, background:on?"#FFFBEB":"#fff", flex:1, justifyContent:"center" }}>
+                              <div style={{ width:14, height:14, borderRadius:"50%", border:`2px solid ${on?"#F59E0B":"#D1D5DB"}`, background:"#fff", display:"flex", alignItems:"center", justifyContent:"center", flexShrink:0 }}>
+                                {on && <div style={{ width:6, height:6, borderRadius:"50%", background:"#F59E0B" }} />}
+                              </div>
+                              <span style={{ fontSize:13, fontWeight:on?700:400, color:on?"#D97706":"#6B7280" }}>{opt}</span>
+                            </label>
+                          );})}
+                        </div>
+                      </FieldToggle>
+                      <FieldToggle id="agDates" label="노출 기간" accentColor="#F59E0B">
+                        <div style={{ display:"flex", gap:8, marginTop:8 }}>
+                          <div style={{ flex:1 }}><div style={{ fontSize:11, color:"#9CA3AF", marginBottom:4 }}>시작일</div><input type="date" value={draft.agStartDate} onChange={e=>setD("agStartDate",e.target.value)} style={INP} /></div>
+                          <div style={{ flex:1 }}><div style={{ fontSize:11, color:"#9CA3AF", marginBottom:4 }}>종료일</div><input type="date" value={draft.agEndDate} onChange={e=>setD("agEndDate",e.target.value)} style={INP} /></div>
+                        </div>
+                      </FieldToggle>
+                      {agHasBigBanner && <FieldToggle id="agPromoted" label="Promoted 여부" accentColor="#F59E0B">
+                        <div style={{ display:"flex", gap:7, marginTop:8 }}>
+                          {["해당","미해당"].map(opt=>{ const on=draft.agPromoted===opt; return (
+                            <label key={opt} onClick={()=>setD("agPromoted",opt)} style={{ display:"flex", alignItems:"center", gap:6, cursor:"pointer", padding:"7px 14px", border:`1.5px solid ${on?"#F59E0B":"#E5E7EB"}`, borderRadius:8, background:on?"#FFFBEB":"#fff", flex:1, justifyContent:"center" }}>
+                              <div style={{ width:14, height:14, borderRadius:"50%", border:`2px solid ${on?"#F59E0B":"#D1D5DB"}`, background:"#fff", display:"flex", alignItems:"center", justifyContent:"center", flexShrink:0 }}>
+                                {on && <div style={{ width:6, height:6, borderRadius:"50%", background:"#F59E0B" }} />}
+                              </div>
+                              <span style={{ fontSize:13, fontWeight:on?700:400, color:on?"#D97706":"#6B7280" }}>{opt}</span>
+                            </label>
+                          );})}
+                        </div>
+                      </FieldToggle>}
+                      {agHasBigBanner && <FieldToggle id="agMktPriority" label="마케팅 우선 노출 여부" accentColor="#F59E0B">
+                        <div style={{ display:"flex", gap:7, marginTop:8 }}>
+                          {["해당","미해당"].map(opt=>{ const on=draft.agMktPriority===opt; return (
+                            <label key={opt} onClick={()=>setD("agMktPriority",opt)} style={{ display:"flex", alignItems:"center", gap:6, cursor:"pointer", padding:"7px 14px", border:`1.5px solid ${on?"#F59E0B":"#E5E7EB"}`, borderRadius:8, background:on?"#FFFBEB":"#fff", flex:1, justifyContent:"center" }}>
+                              <div style={{ width:14, height:14, borderRadius:"50%", border:`2px solid ${on?"#F59E0B":"#D1D5DB"}`, background:"#fff", display:"flex", alignItems:"center", justifyContent:"center", flexShrink:0 }}>
+                                {on && <div style={{ width:6, height:6, borderRadius:"50%", background:"#F59E0B" }} />}
+                              </div>
+                              <span style={{ fontSize:13, fontWeight:on?700:400, color:on?"#D97706":"#6B7280" }}>{opt}</span>
+                            </label>
+                          );})}
+                        </div>
+                      </FieldToggle>}
+                      <FieldToggle id="gender" label="필터링 성별" accentColor="#F59E0B">
+                        <div style={{ display:"flex", gap:7, marginTop:8 }}>
+                          {GENDERS.map(g => { const on=draft.adGroupGender===g; return <div key={g} onClick={()=>setD("adGroupGender",g)} style={{ flex:1, padding:"8px", border:`1.5px solid ${on?"#F59E0B":"#E5E7EB"}`, borderRadius:8, textAlign:"center", cursor:"pointer", background:on?"#FFFBEB":"#fff", color:on?"#D97706":"#6B7280", fontSize:13, fontWeight:on?700:400, transition:"all 0.15s" }}>{g}</div>; })}
+                        </div>
+                      </FieldToggle>
+                      <FieldToggle id="agTargeting" label="타겟팅 옵션" accentColor="#F59E0B">
+                        <div style={{ display:"flex", gap:7, marginTop:8 }}>
+                          {["수동 타겟팅","자동 타겟팅"].map(opt=>{ const on=draft.agTargeting===opt; return (
+                            <label key={opt} onClick={()=>setD("agTargeting",opt)} style={{ display:"flex", alignItems:"center", gap:6, cursor:"pointer", padding:"7px 14px", border:`1.5px solid ${on?"#F59E0B":"#E5E7EB"}`, borderRadius:8, background:on?"#FFFBEB":"#fff", flex:1, justifyContent:"center" }}>
+                              <div style={{ width:14, height:14, borderRadius:"50%", border:`2px solid ${on?"#F59E0B":"#D1D5DB"}`, background:"#fff", display:"flex", alignItems:"center", justifyContent:"center", flexShrink:0 }}>
+                                {on && <div style={{ width:6, height:6, borderRadius:"50%", background:"#F59E0B" }} />}
+                              </div>
+                              <span style={{ fontSize:13, fontWeight:on?700:400, color:on?"#D97706":"#6B7280" }}>{opt}</span>
+                            </label>
+                          );})}
+                        </div>
+                      </FieldToggle>
+                      {draft.agTargeting==="수동 타겟팅" && <FieldToggle id="agAge" label="연령" accentColor="#F59E0B">
+                        <div style={{ marginTop:8 }}><MultiChip options={["전체","15-19","20-24","25-29","30-34","35-39","40-","미해당"]} value={draft.agAge} onChange={v=>setD("agAge",v)} colorFn={(o,on)=>({ bg:on?"#FFFBEB":"#fff", border:on?"#F59E0B":"#E5E7EB", text:on?"#D97706":"#6B7280" })} /></div>
+                      </FieldToggle>}
+                      {draft.agTargeting==="수동 타겟팅" && <FieldToggle id="agMktGroup" label="마케팅 그룹" accentColor="#F59E0B">
+                        <div style={{ display:"flex", flexWrap:"wrap", gap:7, marginTop:8 }}>
+                          {["미해당","비회원","회원 + 0구매","첫 구매 후 15일 이내"].map(opt=>{ const on=draft.agMktGroup===opt; return (
+                            <label key={opt} onClick={()=>setD("agMktGroup",opt)} style={{ display:"flex", alignItems:"center", gap:6, cursor:"pointer", padding:"7px 12px", border:`1.5px solid ${on?"#F59E0B":"#E5E7EB"}`, borderRadius:8, background:on?"#FFFBEB":"#fff" }}>
+                              <div style={{ width:14, height:14, borderRadius:"50%", border:`2px solid ${on?"#F59E0B":"#D1D5DB"}`, background:"#fff", display:"flex", alignItems:"center", justifyContent:"center", flexShrink:0 }}>
+                                {on && <div style={{ width:6, height:6, borderRadius:"50%", background:"#F59E0B" }} />}
+                              </div>
+                              <span style={{ fontSize:13, fontWeight:on?700:400, color:on?"#D97706":"#6B7280" }}>{opt}</span>
+                            </label>
+                          );})}
+                        </div>
+                      </FieldToggle>}
+                      <div style={{ height:1, background:"#F3F4F6", margin:"4px 0" }} />
+                    </div>
+                  )}
+                  {checkedCRs.length > 0 && (
+                    <div style={{ display:"flex", flexDirection:"column", gap:8 }}>
+                      <SectionLabel color="#10B981" label={`소재 (${checkedCRs.length}개 선택)`} />
+                      <FieldToggle id="crVisibility" label="노출 여부" accentColor="#10B981">
+                        <div style={{ display:"flex", gap:7, marginTop:8 }}>
+                          {["노출","미노출"].map(opt=>{ const on=draft.crVisibility===opt; return (
+                            <label key={opt} onClick={()=>setD("crVisibility",opt)} style={{ display:"flex", alignItems:"center", gap:6, cursor:"pointer", padding:"7px 14px", border:`1.5px solid ${on?"#10B981":"#E5E7EB"}`, borderRadius:8, background:on?"#ECFDF5":"#fff", flex:1, justifyContent:"center" }}>
+                              <div style={{ width:14, height:14, borderRadius:"50%", border:`2px solid ${on?"#10B981":"#D1D5DB"}`, background:"#fff", display:"flex", alignItems:"center", justifyContent:"center", flexShrink:0 }}>
+                                {on && <div style={{ width:6, height:6, borderRadius:"50%", background:"#10B981" }} />}
+                              </div>
+                              <span style={{ fontSize:13, fontWeight:on?700:400, color:on?"#059669":"#6B7280" }}>{opt}</span>
+                            </label>
+                          );})}
+                        </div>
+                      </FieldToggle>
+                      <FieldToggle id="creativeSlots" label="노출 타입별 이미지" accentColor="#10B981">
+                        <div style={{ marginTop:8, display:"flex", flexDirection:"column", gap:7 }}>
+                          {[...new Set(checkedCRs.map(cr=>cr.type))].map(typeName => {
+                            const spec = CREATIVE_SPECS[typeName]; if (!spec) return null;
+                            return <SlotCard key={typeName} typeName={typeName} spec={spec} images={draft.creativeSlots[typeName]||{}} onChange={(imgKey,val)=>setDraft(p=>({...p,creativeSlots:{...p.creativeSlots,[typeName]:{...(p.creativeSlots[typeName]||{}),[imgKey]:val}}}))} />;
+                          })}
+                        </div>
+                      </FieldToggle>
+                      <FieldToggle id="creativeText" label="타이틀 (5개 언어)" accentColor="#10B981">
+                        <div style={{ marginTop:8, display:"flex", flexDirection:"column", gap:5 }}>
+                          {LANG_KEYS.map(l => (
+                            <div key={l} style={{ display:"flex", alignItems:"center", gap:6 }}>
+                              <span style={{ fontSize:10, fontWeight:700, color:"#9CA3AF", width:38, flexShrink:0 }}>{LANG_LABELS[l]}</span>
+                              <div style={{ flex:1, display:"flex", gap:5 }}>
+                                <input type="text" value={draft.creativeText[l]||""} onChange={e=>setDraft(p=>({...p,creativeText:{...p.creativeText,[l]:e.target.value}}))} placeholder={`${LANG_LABELS[l]} 입력`} style={{ ...INP, fontSize:12, padding:"5px 9px" }} />
+                                {l==="ko" && <button onClick={()=>translateText("creativeText")} disabled={!!translating} style={{ flexShrink:0, padding:"5px 9px", background:translating==="creativeText"?"#F9FAFB":"#ECFDF5", border:`1.5px solid ${translating==="creativeText"?"#E5E7EB":"#10B981"}`, color:translating==="creativeText"?"#9CA3AF":"#059669", borderRadius:6, cursor:translating?"not-allowed":"pointer", fontSize:11, fontWeight:700, fontFamily:"inherit" }}>{translating==="creativeText"?"…":"번역"}</button>}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </FieldToggle>
+                      <FieldToggle id="creativeSubtitle" label="서브타이틀 (5개 언어)" accentColor="#10B981">
+                        <div style={{ marginTop:8, display:"flex", flexDirection:"column", gap:5 }}>
+                          {LANG_KEYS.map(l => (
+                            <div key={l} style={{ display:"flex", alignItems:"center", gap:6 }}>
+                              <span style={{ fontSize:10, fontWeight:700, color:"#9CA3AF", width:38, flexShrink:0 }}>{LANG_LABELS[l]}</span>
+                              <div style={{ flex:1, display:"flex", gap:5 }}>
+                                <input type="text" value={draft.creativeSubtitle[l]||""} onChange={e=>setDraft(p=>({...p,creativeSubtitle:{...p.creativeSubtitle,[l]:e.target.value}}))} placeholder={`${LANG_LABELS[l]} 입력`} style={{ ...INP, fontSize:12, padding:"5px 9px" }} />
+                                {l==="ko" && <button onClick={()=>translateText("creativeSubtitle")} disabled={!!translating} style={{ flexShrink:0, padding:"5px 9px", background:translating==="creativeSubtitle"?"#F9FAFB":"#ECFDF5", border:`1.5px solid ${translating==="creativeSubtitle"?"#E5E7EB":"#10B981"}`, color:translating==="creativeSubtitle"?"#9CA3AF":"#059669", borderRadius:6, cursor:translating?"not-allowed":"pointer", fontSize:11, fontWeight:700, fontFamily:"inherit" }}>{translating==="creativeSubtitle"?"…":"번역"}</button>}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </FieldToggle>
+                    </div>
+                  )}
+                </>
+            }
+          </div>
+        </div>
+
+        {/* Footer */}
+        <div style={{ padding:"12px 22px", borderTop:"1px solid #F3F4F6", display:"flex", alignItems:"center", justifyContent:"space-between", flexShrink:0, background:"#FAFAFA", borderRadius:"0 0 16px 16px" }}>
+          <span style={{ fontSize:12, color:"#9CA3AF" }}>
+            {totalChecked>0 && activeFields.size>0
+              ? <><span style={{ color:"#111827", fontWeight:700 }}>{totalChecked}개 항목</span>의 <span style={{ color:"#0077DD", fontWeight:700 }}>{activeFields.size}개 정보</span>를 수정합니다</>
+              : totalChecked===0 ? "적용 대상을 선택하세요" : "수정할 항목을 활성화하세요"}
+          </span>
+          <div style={{ display:"flex", gap:8 }}>
+            <button onClick={onClose} style={{ padding:"8px 18px", border:"1.5px solid #E5E7EB", borderRadius:7, background:"#fff", color:"#6B7280", fontSize:12, fontWeight:600, cursor:"pointer", fontFamily:"inherit" }}>취소</button>
+            <button onClick={()=>onApply({draft,activeFields,checkedNodes,selectedCampaigns})} disabled={totalChecked===0||activeFields.size===0} style={{ padding:"8px 22px", border:"none", borderRadius:7, background:(totalChecked>0&&activeFields.size>0)?"linear-gradient(135deg,#0099FF,#38B6FF)":"#E5E7EB", color:(totalChecked>0&&activeFields.size>0)?"#fff":"#9CA3AF", fontSize:13, fontWeight:700, cursor:(totalChecked>0&&activeFields.size>0)?"pointer":"not-allowed", fontFamily:"inherit" }}>
+              적용
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── Search Filter ────────────────────────────────────────────────────────────
+
+// 체크박스 + 라벨 단위 컴포넌트
+function Cb({ checked, onChange, label }) {
+  return (
+    <label style={{ display:"inline-flex", alignItems:"center", gap:4, cursor:"pointer", userSelect:"none", whiteSpace:"nowrap" }}>
+      <div
+        onClick={onChange}
+        style={{ width:13, height:13, borderRadius:3, border:`1.5px solid ${checked?"#0077DD":"#CBD5E1"}`, background:checked?"#0077DD":"#fff", display:"flex", alignItems:"center", justifyContent:"center", flexShrink:0, transition:"all 0.1s" }}
+      >
+        {checked && <svg width="8" height="8" viewBox="0 0 8 8"><path d="M1.5 4l2 2 3-3" stroke="#fff" strokeWidth="1.4" fill="none" strokeLinecap="round" strokeLinejoin="round"/></svg>}
+      </div>
+      <span style={{ fontSize:12, color:"#374151" }}>{label}</span>
+    </label>
+  );
+}
+
+// 체크박스 그룹: 전체 + 개별 항목들 (가로 나열)
+function CbGroup({ options, value, onChange }) {
+  const allChecked = value.length === options.length;
+  const toggleAll = () => onChange(allChecked ? [] : [...options]);
+  const toggle = (o) => onChange(value.includes(o) ? value.filter(v=>v!==o) : [...value,o]);
+  return (
+    <div style={{ display:"flex", flexWrap:"wrap", alignItems:"center", gap:"4px 14px" }}>
+      <Cb checked={allChecked} onChange={toggleAll} label="전체" />
+      {options.map(o => <Cb key={o} checked={value.includes(o)} onChange={()=>toggle(o)} label={o} />)}
+    </div>
+  );
+}
+
+// 라디오 그룹
+function RadioGroup({ options, value, onChange }) {
+  return (
+    <div style={{ display:"flex", alignItems:"center", gap:14 }}>
+      {options.map(opt => (
+        <label key={opt} onClick={()=>onChange(opt)} style={{ display:"inline-flex", alignItems:"center", gap:4, cursor:"pointer", userSelect:"none" }}>
+          <div style={{ width:13, height:13, borderRadius:"50%", border:`1.5px solid ${value===opt?"#0077DD":"#CBD5E1"}`, background:"#fff", display:"flex", alignItems:"center", justifyContent:"center", flexShrink:0, transition:"all 0.1s" }}>
+            {value===opt && <div style={{ width:6, height:6, borderRadius:"50%", background:"#0077DD" }} />}
+          </div>
+          <span style={{ fontSize:12, color:"#374151" }}>{opt}</span>
+        </label>
+      ))}
+    </div>
+  );
+}
+
+function DatePicker({ value, onChange }) {
+  return (
+    <div style={{ position:"relative", display:"inline-flex", alignItems:"center", width:180 }}>
+      <input
+        type="date"
+        value={value}
+        onChange={e => onChange(e.target.value)}
+        style={{
+          width:"100%",
+          padding:"7px 36px 7px 11px",
+          border:"1px solid #E5E7EB",
+          borderRadius:5,
+          fontSize:12,
+          color: value ? "#111827" : "#9CA3AF",
+          fontFamily:"inherit",
+          outline:"none",
+          cursor:"pointer",
+          background:"#fff",
+          boxSizing:"border-box",
+        }}
+      />
+    </div>
+  );
+}
+
+
+function BrandSearchDropdown({ value, onChange }) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState(value||"");
+  const ref = useRef(null);
+  const filtered = BRAND_OPTIONS.filter(b => b.toLowerCase().includes(query.toLowerCase()));
+  const select = (brand) => { onChange(brand); setQuery(brand); setOpen(false); };
+  const handleInput = (e) => { setQuery(e.target.value); onChange(e.target.value); setOpen(true); };
+  const handleBlur = (e) => { if (!ref.current?.contains(e.relatedTarget)) setOpen(false); };
+  return (
+    <div ref={ref} style={{ position:"relative" }} onBlur={handleBlur}>
+      <input type="text" value={query} onChange={handleInput} onFocus={()=>setOpen(true)} placeholder="브랜드 선택" style={{ ...INP }} />
+      {open && filtered.length > 0 && (
+        <div style={{ position:"absolute", top:"calc(100% + 2px)", left:0, right:0, background:"#fff", border:"1px solid #E5E7EB", borderRadius:6, boxShadow:"0 4px 16px rgba(0,0,0,0.1)", zIndex:100, maxHeight:160, overflowY:"auto" }}>
+          {filtered.map(b => (
+            <div key={b} onMouseDown={()=>select(b)} style={{ padding:"7px 11px", fontSize:12, color:"#374151", cursor:"pointer" }}
+              onMouseEnter={e=>e.currentTarget.style.background="#F5F5F5"} onMouseLeave={e=>e.currentTarget.style.background="#fff"}>
+              {b}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// 필드 라벨
+const FL = ({ children }) => <div style={{ fontSize:11, fontWeight:600, color:"#6B7280", marginBottom:5, whiteSpace:"nowrap" }}>{children}</div>;
+
+// 테이블 행: 라벨 셀 + 컨텐츠 셀
+function FilterRow({ label, children }) {
+  return (
+    <tr style={{ borderBottom:"1px solid #F1F5F9" }}>
+      <td style={{ padding:"8px 14px 8px 20px", width:72, verticalAlign:"middle", whiteSpace:"nowrap" }}>
+        <span style={{ fontSize:11, fontWeight:600, color:"#6B7280" }}>{label}</span>
+      </td>
+      <td style={{ padding:"7px 16px 7px 0", verticalAlign:"middle" }}>
+        {children}
+      </td>
+    </tr>
+  );
+}
+
+const EMPTY_FILTER = {
+  appId: "",
+  campaignId: "", campaignName: "", visible: "전체",
+  dateFrom: "",
+  countries: [], zones: [], types: [],
+  brand: "", landingUrl: "",
+};
+
+function SearchFilterSection({ onSearch, onReset }) {
+  const [f, setF] = useState(EMPTY_FILTER);
+  const set = (k, v) => setF(p=>({...p,[k]:v}));
+  const handleReset = () => { setF(EMPTY_FILTER); onReset?.(); };
+
+  return (
+    <div style={{ background:"#fff", borderBottom:"2px solid #E5E7EB" }}>
+      {/* compact table layout matching screenshot */}
+      <table style={{ width:"100%", borderCollapse:"collapse", tableLayout:"fixed" }}>
+        <colgroup>
+          <col style={{ width:72 }} />
+          <col style={{ width:"28%" }} />
+          <col style={{ width:72 }} />
+          <col style={{ width:"auto" }} />
+          <col style={{ width:72 }} />
+          <col style={{ width:"24%" }} />
+        </colgroup>
+        <tbody>
+          {/* Row 0: 구좌신청 ID */}
+          <tr style={{ borderBottom:"1px solid #F1F5F9" }}>
+            <td style={{ padding:"9px 14px 9px 20px", verticalAlign:"middle" }}><span style={{ fontSize:11, fontWeight:600, color:"#6B7280", whiteSpace:"nowrap" }}>구좌신청 ID</span></td>
+            <td colSpan={5} style={{ padding:"7px 20px 7px 0", verticalAlign:"middle" }}>
+              <input type="text" value={f.appId} onChange={e=>set("appId",e.target.value)} placeholder="구좌신청 ID 입력 (예: APP-2024-0091)" style={{ ...INP, fontSize:12, maxWidth:340 }} />
+            </td>
+          </tr>
+
+          {/* Row 1: 캠페인 ID | 캠페인 이름 | 노출 여부 */}
+          <tr style={{ borderBottom:"1px solid #F1F5F9" }}>
+            <td style={{ padding:"9px 14px 9px 20px", verticalAlign:"middle" }}><span style={{ fontSize:11, fontWeight:600, color:"#6B7280", whiteSpace:"nowrap" }}>캠페인 ID</span></td>
+            <td style={{ padding:"7px 16px 7px 0", verticalAlign:"middle" }}>
+              <input type="text" value={f.campaignId} onChange={e=>set("campaignId",e.target.value)} placeholder="캠페인 ID 입력" style={{ ...INP, fontSize:12 }} />
+            </td>
+            <td style={{ padding:"9px 14px", verticalAlign:"middle" }}><span style={{ fontSize:11, fontWeight:600, color:"#6B7280", whiteSpace:"nowrap" }}>캠페인 이름</span></td>
+            <td style={{ padding:"7px 16px 7px 0", verticalAlign:"middle" }}>
+              <input type="text" value={f.campaignName} onChange={e=>set("campaignName",e.target.value)} placeholder="캠페인 이름 입력" style={{ ...INP, fontSize:12 }} />
+            </td>
+            <td style={{ padding:"9px 14px", verticalAlign:"middle" }}><span style={{ fontSize:11, fontWeight:600, color:"#6B7280", whiteSpace:"nowrap" }}>노출 여부</span></td>
+            <td style={{ padding:"7px 20px 7px 0", verticalAlign:"middle" }}>
+              <RadioGroup options={["전체","노출","미노출"]} value={f.visible} onChange={v=>set("visible",v)} />
+            </td>
+          </tr>
+
+          {/* Row 2: 브랜드 | 조회 일자 */}
+          <tr style={{ borderBottom:"1px solid #F1F5F9" }}>
+            <td style={{ padding:"9px 14px 9px 20px", verticalAlign:"middle" }}><span style={{ fontSize:11, fontWeight:600, color:"#6B7280", whiteSpace:"nowrap" }}>브랜드</span></td>
+            <td style={{ padding:"7px 16px 7px 0", verticalAlign:"middle" }}>
+              <BrandSearchDropdown value={f.brand} onChange={v=>set("brand",v)} />
+            </td>
+            <td style={{ padding:"9px 14px", verticalAlign:"middle" }}><span style={{ fontSize:11, fontWeight:600, color:"#6B7280", whiteSpace:"nowrap" }}>조회 일자</span></td>
+            <td colSpan={3} style={{ padding:"7px 20px 7px 0", verticalAlign:"middle" }}>
+              <DatePicker value={f.dateFrom} onChange={v=>set("dateFrom",v)} />
+            </td>
+          </tr>
+
+          {/* Row 3: 랜딩 URL */}
+          <tr style={{ borderBottom:"1px solid #F1F5F9" }}>
+            <td style={{ padding:"9px 14px 9px 20px", verticalAlign:"middle" }}><span style={{ fontSize:11, fontWeight:600, color:"#6B7280", whiteSpace:"nowrap" }}>랜딩 URL</span></td>
+            <td colSpan={5} style={{ padding:"7px 20px 7px 0", verticalAlign:"middle" }}>
+              <input type="text" value={f.landingUrl} onChange={e=>set("landingUrl",e.target.value)} placeholder="URL 입력" style={{ ...INP, fontSize:12 }} />
+            </td>
+          </tr>
+
+          {/* Row 3: 노출 국가 */}
+          <tr style={{ borderBottom:"1px solid #F1F5F9" }}>
+            <td style={{ padding:"9px 14px 9px 20px", verticalAlign:"top", paddingTop:10 }}><span style={{ fontSize:11, fontWeight:600, color:"#6B7280", whiteSpace:"nowrap" }}>노출 국가</span></td>
+            <td colSpan={5} style={{ padding:"8px 20px 8px 0", verticalAlign:"middle" }}>
+              <CbGroup options={FILTER_COUNTRIES} value={f.countries} onChange={v=>set("countries",v)} />
+            </td>
+          </tr>
+
+          {/* Row 4: 노출 지면 */}
+          <tr style={{ borderBottom:"1px solid #F1F5F9" }}>
+            <td style={{ padding:"9px 14px 9px 20px", verticalAlign:"top", paddingTop:10 }}><span style={{ fontSize:11, fontWeight:600, color:"#6B7280", whiteSpace:"nowrap" }}>노출 지면</span></td>
+            <td colSpan={5} style={{ padding:"8px 20px 8px 0", verticalAlign:"middle" }}>
+              <CbGroup options={FILTER_ZONES} value={f.zones} onChange={v=>set("zones",v)} />
+            </td>
+          </tr>
+
+          {/* Row 5: 노출 타입 */}
+          <tr style={{ borderBottom:"1px solid #F1F5F9" }}>
+            <td style={{ padding:"9px 14px 9px 20px", verticalAlign:"top", paddingTop:10 }}><span style={{ fontSize:11, fontWeight:600, color:"#6B7280", whiteSpace:"nowrap" }}>노출 타입</span></td>
+            <td colSpan={5} style={{ padding:"8px 20px 8px 0", verticalAlign:"middle" }}>
+              <CbGroup options={FILTER_TYPES} value={f.types} onChange={v=>set("types",v)} />
+            </td>
+          </tr>
+        </tbody>
+      </table>
+
+      {/* Action row */}
+      <div style={{ display:"flex", alignItems:"center", justifyContent:"flex-end", gap:8, padding:"10px 20px", borderTop:"1px solid #F1F5F9", background:"#FAFAFA" }}>
+        <button onClick={handleReset} style={{ padding:"6px 16px", border:"1px solid #D1D5DB", borderRadius:5, background:"#fff", color:"#374151", fontSize:12, fontWeight:500, cursor:"pointer", fontFamily:"inherit" }}>검색 초기화</button>
+        <button onClick={()=>onSearch?.(f)} style={{ padding:"6px 20px", border:"none", borderRadius:5, background:"#0077DD", color:"#fff", fontSize:12, fontWeight:600, cursor:"pointer", fontFamily:"inherit" }}>검색</button>
+      </div>
+    </div>
+  );
+}
+
+// ─── Main ─────────────────────────────────────────────────────────────────────
+function BulkEdit() {
+  const [data, setData] = useState(INITIAL_DATA);
+
+  // Pretendard 폰트 링크 주입
+  useState(() => {
+    if (!document.getElementById('pretendard-font')) {
+      const link = document.createElement('link');
+      link.id = 'pretendard-font';
+      link.rel = 'stylesheet';
+      link.href = 'https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable.min.css';
+      document.head.appendChild(link);
+    }
+  });
+  const [search, setSearch] = useState("");
+  const [filterState, setFilterState] = useState(null);
+  const [selected, setSelected] = useState(new Set()); // campaign.id 기준
+  const [expandedApp, setExpandedApp] = useState(new Set(INITIAL_DATA.map(a=>a.appId)));
+  const [expanded, setExpanded] = useState(new Set());
+  const [expandedAG, setExpandedAG] = useState(new Set());
+  const [cloneTarget, setCloneTarget] = useState(null); // { campaign, appId }
+  const [bulkOpen, setBulkOpen] = useState(false);
+  const [toast, setToast] = useState(null);
+
+  const showToast = (msg, type="success") => { setToast({msg,type}); setTimeout(()=>setToast(null),3000); };
+
+  const toggleApp = (appId) => setExpandedApp(p=>{const s=new Set(p);s.has(appId)?s.delete(appId):s.add(appId);return s;});
+
+  const toggleC = (id) => {
+    const isOpen = expanded.has(id);
+    setExpanded(p=>{const s=new Set(p);s.has(id)?s.delete(id):s.add(id);return s;});
+    // 캠페인 펼칠 때 광고그룹도 함께
+    const campaign = data.flatMap(a=>a.campaigns).find(c=>c.id===id);
+    if (campaign) {
+      const agIds = campaign.adGroups.map(ag=>ag.id);
+      setExpandedAG(p=>{const s=new Set(p);isOpen?agIds.forEach(a=>s.delete(a)):agIds.forEach(a=>s.add(a));return s;});
+    }
+  };
+  const toggleAG = (id) => setExpandedAG(p=>{const s=new Set(p);s.has(id)?s.delete(id):s.add(id);return s;});
+  const toggleSel = (id) => setSelected(p=>{const s=new Set(p);s.has(id)?s.delete(id):s.add(id);return s;});
+
+  // 구좌신청 단위 전체 선택/해제
+  const toggleAppSel = (appId) => {
+    const app = data.find(a=>a.appId===appId);
+    if (!app) return;
+    const ids = app.campaigns.map(c=>c.id);
+    const allSel = ids.every(id=>selected.has(id));
+    setSelected(p=>{
+      const s=new Set(p);
+      allSel ? ids.forEach(id=>s.delete(id)) : ids.forEach(id=>s.add(id));
+      return s;
+    });
+  };
+
+  // 필터링: 구좌신청 레벨로 반환, 내부 campaigns는 필터 조건에 맞는 것만
+  const filteredApps = data.map(app => {
+    const filteredCampaigns = app.campaigns.filter(c => {
+      if (search && !c.name.includes(search) && !c.country.includes(search) && !c.id.includes(search) && !app.appId.includes(search)) return false;
+      if (!filterState) return true;
+      const f = filterState;
+      if (f.appId       && !app.appId.includes(f.appId))              return false;
+      if (f.campaignId   && !c.id.includes(f.campaignId))             return false;
+      if (f.campaignName && !c.name.includes(f.campaignName))         return false;
+      if (f.countries.length > 0 && !f.countries.includes(c.country)) return false;
+      if (f.zones.length  > 0 && !c.zones?.some(z => f.zones.includes(z)))   return false;
+      if (f.types.length  > 0 && !c.adTypes?.some(t => f.types.includes(t))) return false;
+      if (f.visible && f.visible !== "전체" && (c.visibility||"노출") !== f.visible) return false;
+      if (f.landingUrl && !c.landingUrl?.includes(f.landingUrl))      return false;
+      if (f.brand && !c.brands?.some(b => b.includes(f.brand)))       return false;
+      if (f.dateFrom && c.endDate < f.dateFrom)                        return false;
+      return true;
+    });
+    return { ...app, campaigns: filteredCampaigns };
+  }).filter(app => app.campaigns.length > 0);
+
+  const allCampaigns = filteredApps.flatMap(a=>a.campaigns);
+  const allSel = allCampaigns.length>0 && allCampaigns.every(c=>selected.has(c.id));
+  const toggleAll = () => allSel
+    ? setSelected(new Set())
+    : setSelected(new Set(allCampaigns.map(c=>c.id)));
+
+  const updateCreative = (cid,agid,crid,field,value) => {
+    setData(prev=>prev.map(app=>({
+      ...app,
+      campaigns: app.campaigns.map(c=>c.id!==cid?c:{
+        ...c, adGroups:c.adGroups.map(ag=>ag.id!==agid?ag:{
+          ...ag, creatives:ag.creatives.map(cr=>cr.id!==crid?cr:{...cr,[field]:value})
+        })
+      })
+    })));
+  };
+
+  const confirmClone = (newCampaigns, targetAppId) => {
+    setData(prev=>prev.map(app=>
+      app.appId !== targetAppId ? app : { ...app, campaigns:[...newCampaigns, ...app.campaigns] }
+    ));
+    setCloneTarget(null);
+    showToast(`${newCampaigns.length}개 캠페인이 복제되었습니다`);
+  };
+
+  const applyBulkEdit = ({ draft, activeFields, checkedNodes }) => {
+    setData(prev=>prev.map(app=>({
+      ...app,
+      campaigns: app.campaigns.map(campaign => {
+        let c={...campaign}; let changed=false;
+        if (checkedNodes.has(campaign.id)) {
+          if (activeFields.has("visibility")  && draft.visibility)          { c.visibility=draft.visibility; changed=true; }
+          if (activeFields.has("country")     && draft.country)             { c.country=draft.country; changed=true; }
+          if (activeFields.has("landingUrl")  && draft.landingUrl)          { c.landingUrl=draft.landingUrl; changed=true; }
+          if (activeFields.has("label1")      && draft.label1.length)       { c.label1=[...draft.label1]; changed=true; }
+          if (activeFields.has("label2")      && draft.label2.length)       { c.label2=[...draft.label2]; changed=true; }
+          if (activeFields.has("label3")      && draft.label3.length)       { c.label3=[...draft.label3]; changed=true; }
+          if (activeFields.has("brands")      && draft.brands.length)       { c.brands=[...draft.brands]; changed=true; }
+        }
+        c.adGroups = c.adGroups.map(ag => {
+          let a={...ag};
+          if (checkedNodes.has(ag.id)) {
+            if (activeFields.has("agDates"))      { if(draft.agStartDate){a.startDate=draft.agStartDate;changed=true;} if(draft.agEndDate){a.endDate=draft.agEndDate;changed=true;} }
+            if (activeFields.has("agVisibility") && draft.agVisibility)    { a.visibility=draft.agVisibility; changed=true; }
+            if (activeFields.has("agPromoted")   && draft.agPromoted)      { a.promoted=draft.agPromoted; changed=true; }
+            if (activeFields.has("agMktPriority")&& draft.agMktPriority)   { a.mktPriority=draft.agMktPriority; changed=true; }
+            if (activeFields.has("gender")       && draft.adGroupGender)   { a.gender=draft.adGroupGender; changed=true; }
+            if (activeFields.has("agTargeting")  && draft.agTargeting)     { a.targeting=draft.agTargeting; changed=true; }
+            if (activeFields.has("agAge")        && draft.agAge.length)    { a.ageRange=draft.agAge.join(", "); changed=true; }
+            if (activeFields.has("agMktGroup")   && draft.agMktGroup)      { a.mktGroup=draft.agMktGroup; changed=true; }
+          }
+          a.creatives = a.creatives.map(cr => {
+            if (!checkedNodes.has(cr.id)) return cr;
+            let u={...cr};
+            if (activeFields.has("crVisibility") && draft.crVisibility) { u.visibility=draft.crVisibility; changed=true; }
+            if (activeFields.has("creativeSlots")) {
+              const slot=draft.creativeSlots[cr.type]; const spec=CREATIVE_SPECS[cr.type];
+              if (slot&&spec) {
+                if (spec.images.length===1&&slot.main) { u.image=slot.main; changed=true; }
+                else if (spec.images.length>1&&spec.images.some(s=>slot[s.key])) { u.images={...cr.images,...slot}; changed=true; }
+              }
+            }
+            if (activeFields.has("creativeText")) {
+              const t={...cr.text}; LANG_KEYS.forEach(l=>{if(draft.creativeText[l]){t[l]=draft.creativeText[l];changed=true;}});
+              u.text=t;
+            }
+            if (activeFields.has("creativeSubtitle")) {
+              const s={...cr.subtitle}; LANG_KEYS.forEach(l=>{if(draft.creativeSubtitle[l]){s[l]=draft.creativeSubtitle[l];changed=true;}});
+              u.subtitle=s;
+            }
+            return u;
+          });
+          return a;
+        });
+        return changed?{...c}:campaign;
+      })
+    })));
+    setBulkOpen(false);
+    showToast(`${checkedNodes.size}개 항목 수정 완료`);
+    setSelected(new Set());
+  };
+
+  const selectedCampaignObjs = data.flatMap(a=>
+    a.campaigns
+      .filter(c=>selected.has(c.id))
+      .map(c=>({...c, _appId:a.appId, _appName:a.appName}))
+  );
+
+  return (
+    <div style={{ fontFamily:"'Pretendard Variable','Pretendard','Noto Sans KR',sans-serif", minHeight:"100vh", background:"#F3F4F8", color:"#111827" }}>
+      <style>{`
+        @import url('https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable.min.css');
+        *{box-sizing:border-box;margin:0;padding:0;}
+        ::-webkit-scrollbar{width:5px;height:5px;}
+        ::-webkit-scrollbar-track{background:#F3F4F6;}
+        ::-webkit-scrollbar-thumb{background:#D1D5DB;border-radius:3px;}
+        input:focus{border-color:#0099FF!important;box-shadow:0 0 0 3px rgba(0,153,255,0.08)!important;}
+        input[type="date"]{color-scheme:light;}
+        input[type="date"]::-webkit-calendar-picker-indicator{opacity:0.5;cursor:pointer;}
+        input[type="date"]::-webkit-datetime-edit-text{color:#CBD5E1;}
+        input[type="date"]::-webkit-datetime-edit-year-field:not([aria-valuenow]),
+        input[type="date"]::-webkit-datetime-edit-month-field:not([aria-valuenow]),
+        input[type="date"]::-webkit-datetime-edit-day-field:not([aria-valuenow]){color:#9CA3AF;}
+        input[type="date"]::-webkit-calendar-picker-indicator{opacity:0.5;cursor:pointer;}
+        input[type="date"]{color-scheme:light;}
+        .hrow:hover{background:#E8E9EC!important;}
+        .hcr:hover{background:#F9F9F9!important;}
+      `}</style>
+
+      {/* Nav */}
+      <div style={{ background:"#fff", borderBottom:"1px solid #E5E7EB", height:52, display:"flex", alignItems:"center", justifyContent:"space-between", padding:"0 28px", position:"sticky", top:0, zIndex:60 }}>
+        <span style={{ fontSize:15, fontWeight:800, letterSpacing:"-0.5px" }}>빠른 캠페인 관리</span>
+      </div>
+
+      {/* Search Filter */}
+      <SearchFilterSection onSearch={(f)=>setFilterState(f)} onReset={()=>setFilterState(null)} />
+
+      {/* List */}
+      <div style={{ padding:"20px 28px", display:"flex", flexDirection:"column", gap:12 }}>
+        <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between" }}>
+          <span style={{ fontSize:13, color:"#6B7280" }}>총 <b style={{ color:"#111827" }}>{filteredApps.length}</b>개</span>
+          <div style={{ display:"flex", alignItems:"center", gap:8 }}>
+            <button onClick={toggleAll} style={{ padding:"6px 13px", border:"1.5px solid #E5E7EB", borderRadius:7, background:"#fff", color:"#6B7280", fontSize:12, fontWeight:600, cursor:"pointer", fontFamily:"inherit" }}>{allSel?"전체 해제":"전체 선택"}</button>
+            <button
+              onClick={()=>selected.size>0&&setBulkOpen(true)}
+              style={{ padding:"7px 18px", border:"none", borderRadius:7, background:selected.size>0?"linear-gradient(135deg,#0099FF,#38B6FF)":"#E5E7EB", color:selected.size>0?"#fff":"#9CA3AF", fontSize:12, fontWeight:700, cursor:selected.size>0?"pointer":"not-allowed", fontFamily:"inherit", display:"flex", alignItems:"center", gap:6, transition:"all 0.15s" }}>
+              <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M1.5 9V10.5H3L8.5 5l-1.5-1.5L1.5 9zM10.2 2.8a1 1 0 000-1.4l-.6-.6a1 1 0 00-1.4 0L7.5 2l2 2 .7-.7z" fill="currentColor"/></svg>
+              일괄 수정
+              {selected.size>0 && <span style={{ background:"rgba(255,255,255,0.25)", borderRadius:4, padding:"1px 6px", fontSize:11, fontWeight:800 }}>{selected.size}</span>}
+            </button>
+          </div>
+        </div>
+
+        {filteredApps.map(app => {
+          const appOpen = expandedApp.has(app.appId);
+          const appCampaignIds = app.campaigns.map(c=>c.id);
+          const allAppSel = appCampaignIds.every(id=>selected.has(id));
+          const someAppSel = appCampaignIds.some(id=>selected.has(id));
+
+          return (
+            <div key={app.appId} style={{ background:"#fff", borderRadius:12, border:"2px solid #E2E4E8", overflow:"hidden", boxShadow:"0 1px 3px rgba(0,0,0,0.05)" }}>
+              {/* ── 구좌신청 헤더 행 ── */}
+              <div style={{ display:"flex", alignItems:"center", gap:10, padding:"10px 18px", background:"#F0F2F5", borderBottom:appOpen?"1px solid #E2E4E8":"none", cursor:"pointer" }}
+                onClick={()=>toggleApp(app.appId)}>
+                <svg width="14" height="14" viewBox="0 0 14 14" fill="none" style={{ transform:appOpen?"rotate(90deg)":"none", transition:"transform 0.15s", flexShrink:0 }}>
+                  <path d="M5 3.5l4 3.5-4 3.5" stroke="#9CA3AF" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"/>
+                </svg>
+                <div onClick={e=>{e.stopPropagation();toggleAppSel(app.appId);}} style={{ width:16, height:16, borderRadius:4, border:`2px solid ${allAppSel?"#0099FF":someAppSel?"#0099FF":"#D1D5DB"}`, background:allAppSel?"#0099FF":"#fff", display:"flex", alignItems:"center", justifyContent:"center", flexShrink:0, cursor:"pointer", transition:"all 0.15s" }}>
+                  {allAppSel && <svg width="8" height="8" viewBox="0 0 8 8"><path d="M1.5 4l2 2 3-3" stroke="#fff" strokeWidth="1.4" fill="none" strokeLinecap="round" strokeLinejoin="round"/></svg>}
+                  {!allAppSel && someAppSel && <div style={{ width:7, height:2, background:"#0099FF", borderRadius:1 }} />}
+                </div>
+                <span style={{ fontSize:11, fontFamily:"monospace", color:"#6B7280", fontWeight:700, flexShrink:0 }}>{app.appId}</span>
+                <span style={{ fontSize:13, fontWeight:700, color:"#1F2937", flex:1, minWidth:0, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{app.appName}</span>
+                <span style={{ fontSize:11, color:"#9CA3AF", flexShrink:0 }}>{app.startDate} ~ {app.endDate}</span>
+                <span style={{ fontSize:11, background:"#E5E7EB", color:"#6B7280", padding:"2px 8px", borderRadius:5, fontWeight:600, flexShrink:0, marginLeft:4 }}>{app.campaigns.length}개 캠페인</span>
+              </div>
+
+              {/* ── 하위 캠페인 목록 ── */}
+              {appOpen && app.campaigns.map(campaign => {
+                const isOpen = expanded.has(campaign.id);
+                const isSel = selected.has(campaign.id);
+                const totalCr = campaign.adGroups.reduce((s,ag)=>s+ag.creatives.length,0);
+                return (
+                  <div key={campaign.id} style={{ borderBottom:"1px solid #ECEDF0" }}>
+                    <div className="hrow" style={{ display:"flex", alignItems:"center", gap:10, padding:"11px 18px 11px 38px", borderBottom:isOpen?"1px solid #F3F4F6":"none", background:isSel?"#BFDBFE":isOpen?"#ECEDF0":"transparent", transition:"background 0.1s" }}>
+                      <div onClick={()=>toggleSel(campaign.id)} style={{ width:16, height:16, borderRadius:4, border:`2px solid ${isSel?"#0099FF":"#D1D5DB"}`, background:isSel?"#0099FF":"#fff", display:"flex", alignItems:"center", justifyContent:"center", flexShrink:0, cursor:"pointer", transition:"all 0.15s" }}>
+                        {isSel && <svg width="9" height="9" viewBox="0 0 9 9"><path d="M2 4.5l2 2 3.5-3.5" stroke="white" strokeWidth="1.7" fill="none" strokeLinecap="round" strokeLinejoin="round"/></svg>}
+                      </div>
+                      <div onClick={()=>toggleC(campaign.id)} style={{ display:"flex", alignItems:"center", gap:9, flex:1, cursor:"pointer", minWidth:0 }}>
+                        <svg width="13" height="13" viewBox="0 0 14 14" fill="none" style={{ transform:isOpen?"rotate(90deg)":"none", transition:"transform 0.15s", flexShrink:0 }}>
+                          <path d="M5 3.5l4 3.5-4 3.5" stroke="#C0C4CC" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"/>
+                        </svg>
+                        <span style={{ fontSize:11, color:"#6B7280", fontFamily:"monospace", fontWeight:600, width:56, flexShrink:0 }}>{campaign.id}</span>
+                        <div style={{ display:"flex", flexDirection:"column", gap:3, flex:1, minWidth:0 }}>
+                          <div style={{ display:"flex", alignItems:"center", gap:8 }}>
+                            <span style={{ fontSize:13, fontWeight:700, color:"#111827", letterSpacing:"-0.3px" }}>{campaign.name}</span>
+                            <CountryBadge country={campaign.country} />
+                            {campaign.zones?.map(z=><span key={z} style={{ fontSize:11, color:"#555555", background:"#F0F0F0", padding:"2px 7px", borderRadius:5, fontWeight:600, whiteSpace:"nowrap" }}>{z}</span>)}
+                            {campaign.adTypes?.map(t=><span key={t} style={{ fontSize:11, color:"#555555", background:"#F0F0F0", padding:"2px 7px", borderRadius:5, fontWeight:600, whiteSpace:"nowrap" }}>{t}</span>)}
+                          </div>
+                          {campaign.landingUrl && <span style={{ fontSize:11, color:"#9CA3AF", overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{campaign.landingUrl}</span>}
+                        </div>
+                      </div>
+                      <span style={{ fontSize:11, color:"#9CA3AF", flexShrink:0 }}>{campaign.startDate} ~ {campaign.endDate}</span>
+                      <span style={{ fontSize:11, color:"#9CA3AF", flexShrink:0, marginLeft:4 }}>그룹 {campaign.adGroups.length} · 소재 {totalCr}</span>
+                      <div style={{ display:"flex", alignItems:"center", gap:5, flexShrink:0 }}><div style={{ width:7, height:7, borderRadius:"50%", background:campaign.visibility==="미노출"?"#D1D5DB":"#22C55E" }} /><span style={{ fontSize:11, color:campaign.visibility==="미노출"?"#9CA3AF":"#16A34A", fontWeight:600, whiteSpace:"nowrap" }}>{campaign.visibility||"노출"}</span></div>
+                      <button onClick={()=>setCloneTarget({campaign, appId:app.appId})} style={{ flexShrink:0, display:"flex", alignItems:"center", gap:5, padding:"5px 12px", border:"1.5px solid #E5E7EB", borderRadius:7, background:"#fff", color:"#374151", fontSize:12, fontWeight:600, cursor:"pointer", fontFamily:"inherit" }}>
+                        <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><rect x="1" y="3" width="7" height="8" rx="1.2" stroke="#6B7280" strokeWidth="1.1"/><rect x="4" y="1" width="7" height="8" rx="1.2" stroke="#6B7280" strokeWidth="1.1" fill="#fff"/></svg>
+                        복제
+                      </button>
+                    </div>
+                    {isOpen && campaign.adGroups.map(ag => {
+                const agOpen = expandedAG.has(ag.id);
+                return (
+                  <div key={ag.id} style={{ borderBottom:"1px solid #E2E4E8" }}>
+                    <div className="hrow" onClick={()=>toggleAG(ag.id)} style={{ display:"flex", alignItems:"center", gap:9, padding:"10px 18px 10px 58px", cursor:"pointer", background:agOpen?"#F4F5F7":"#F7F8FA" }}>
+                      <svg width="12" height="12" viewBox="0 0 12 12" fill="none" style={{ transform:agOpen?"rotate(90deg)":"none", transition:"transform 0.12s", flexShrink:0 }}>
+                        <path d="M4.5 2.5l3 3.5-3 3.5" stroke="#C0C4CC" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round"/>
+                      </svg>
+                      <span style={{ fontSize:11, fontFamily:"monospace", color:"#6B7280", fontWeight:600, flexShrink:0, width:60 }}>{ag.id}</span>
+                      <div style={{ display:"flex", flexDirection:"column", gap:3, flex:1, minWidth:0 }}>
+                        <span style={{ fontSize:12, fontWeight:700, color:"#1F2937" }}>{ag.name}</span>
+                        <div style={{ display:"flex", alignItems:"center", gap:0 }}>
+                          <span style={{ fontSize:11, color:"#6B7280" }}>{ag.gender}</span>
+                          {ag.ageRange && <><span style={{ fontSize:11, color:"#D1D5DB", margin:"0 7px" }}>|</span><span style={{ fontSize:11, color:"#6B7280" }}>{ag.ageRange}세</span></>}
+                          {ag.mktGroup && <><span style={{ fontSize:11, color:"#D1D5DB", margin:"0 7px" }}>|</span><span style={{ fontSize:11, color:"#6B7280" }}>{ag.mktGroup}</span></>}
+                          {ag.startDate && <><span style={{ fontSize:11, color:"#D1D5DB", margin:"0 7px" }}>|</span><span style={{ fontSize:11, color:"#9CA3AF" }}>{ag.startDate} ~ {ag.endDate}</span></>}
+                        </div>
+                      </div>
+                      <div style={{ display:"flex", alignItems:"center", gap:5, flexShrink:0 }}><div style={{ width:6, height:6, borderRadius:"50%", background:ag.visibility==="미노출"?"#D1D5DB":"#22C55E" }} /><span style={{ fontSize:10, color:ag.visibility==="미노출"?"#9CA3AF":"#16A34A", fontWeight:600, whiteSpace:"nowrap" }}>{ag.visibility||"노출"}</span></div>
+                    </div>
+                    {agOpen && (
+                      <div>
+                        <div style={{ display:"flex", padding:"6px 18px 6px 156px", background:"#FFFFFF", borderBottom:"1px solid #E8E9EC" }}>
+                          <span style={{ width:90, fontSize:11, color:"#9CA3AF", fontWeight:600 }}>소재 ID</span>
+                          <span style={{ width:120, fontSize:11, color:"#9CA3AF", fontWeight:600 }}>타입</span>
+                          <span style={{ width:180, fontSize:11, color:"#9CA3AF", fontWeight:600 }}>이미지</span>
+                          <span style={{ flex:1, fontSize:11, color:"#9CA3AF", fontWeight:600 }}>타이틀</span>
+                          <span style={{ flex:1, fontSize:11, color:"#9CA3AF", fontWeight:600 }}>서브타이틀</span>
+                          <span style={{ width:60, fontSize:11, color:"#9CA3AF", fontWeight:600, flexShrink:0 }}>노출 여부</span>
+                        </div>
+                        {ag.creatives.map(cr=>{
+                          const spec = CR_TYPE_SPEC[cr.type];
+                          const imgCount = spec?.images || 1;
+                          const ratios = imgCount === 2
+                            ? spec.imageSpec.split(" + ")
+                            : [spec?.imageSpec||""];
+                          return (
+                          <div key={cr.id} className="hcr" style={{ display:"flex", alignItems:"flex-start", padding:"12px 18px 12px 156px", borderBottom:"1px solid #E8E9EC", gap:0, background:"#FFFFFF" }}>
+                            <span style={{ width:90, fontFamily:"monospace", fontSize:11, color:"#9CA3AF", whiteSpace:"nowrap", paddingTop:6, flexShrink:0 }}>{cr.id}</span>
+                            <div style={{ width:120, flexShrink:0, paddingTop:4, display:"flex", flexDirection:"column", gap:4 }}>
+                              <span style={{ fontSize:12, background:"#F3F4F6", color:"#374151", padding:"3px 8px", borderRadius:5, fontWeight:500, whiteSpace:"nowrap", alignSelf:"flex-start" }}>{cr.type}</span>
+                              {cr.type==="빅배너" && ag.promoted && <span style={{ fontSize:10, color:"#9CA3AF", paddingLeft:2 }}>{ag.promoted==="해당"?"promoted":ag.promoted}</span>}
+                              {cr.type==="빅배너" && ag.mktPriority==="해당" && <span style={{ fontSize:10, color:"#9CA3AF", paddingLeft:2 }}>마케팅 우선 노출</span>}
+                            </div>
+                            <div style={{ width:180, flexShrink:0, display:"flex", gap:8 }}>
+                              {ratios.map((ratio,i)=>(
+                                <div key={i}>
+                                  <ImageUploadCell
+                                    value={(cr.images||[])[i] ?? (i===0 ? cr.image : null)}
+                                    onChange={v=>{ if(imgCount===1){ updateCreative(campaign.id,ag.id,cr.id,"image",v); } else { const imgs=[...(cr.images||[null,null])]; imgs[i]=v; updateCreative(campaign.id,ag.id,cr.id,"images",imgs); } }}
+                                  />
+                                </div>
+                              ))}
+                            </div>
+                            <div style={{ flex:1 }}><TextLangCell value={cr.text} /></div>
+                            <div style={{ flex:1 }}><TextLangCell value={cr.subtitle} /></div>
+                            <div style={{ width:60, flexShrink:0, display:"flex", alignItems:"center", gap:4, paddingTop:4 }}>
+                              <div style={{ width:6, height:6, borderRadius:"50%", background:cr.visibility==="미노출"?"#D1D5DB":"#22C55E", flexShrink:0 }} />
+                              <span style={{ fontSize:10, color:cr.visibility==="미노출"?"#9CA3AF":"#16A34A", fontWeight:600, whiteSpace:"nowrap" }}>{cr.visibility||"노출"}</span>
+                            </div>
+                          </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+                  </div>
+                );
+              })}
+            </div>
+          );
+        })}
+      </div>
+
+      {cloneTarget && <CloneModal campaign={cloneTarget.campaign} appId={cloneTarget.appId} onClose={()=>setCloneTarget(null)} onConfirm={confirmClone} />}
+      {bulkOpen && <BulkEditModal selectedCampaigns={selectedCampaignObjs} onClose={()=>setBulkOpen(false)} onApply={applyBulkEdit} />}
+
+      {toast && (
+        <div style={{ position:"fixed", bottom:28, left:"50%", transform:"translateX(-50%)", padding:"11px 22px", borderRadius:10, fontSize:13, fontWeight:600, zIndex:300, background:toast.type==="error"?"#FEF2F2":"#F0FDF4", border:`1px solid ${toast.type==="error"?"#FECACA":"#BBF7D0"}`, color:toast.type==="error"?"#DC2626":"#16A34A", boxShadow:"0 4px 20px rgba(0,0,0,0.1)", whiteSpace:"nowrap" }}>
+          {toast.type==="error"?"⚠ ":"✓ "}{toast.msg}
+        </div>
+      )}
+    </div>
+  );
+}
+
+
+const root = ReactDOM.createRoot(document.getElementById('root'));
+root.render(<BulkEdit />);
+  </script>
+</body>
+</html>
